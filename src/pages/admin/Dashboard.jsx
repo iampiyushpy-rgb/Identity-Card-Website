@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { adminApi } from '../../api/adminApi';
 import { StatsCard } from '../../components/StatsCard';
 import { Table } from '../../components/Table';
-import { Building2, CreditCard, Plus, ArrowUpRight } from 'lucide-react';
+import { Building2, CreditCard, Plus, ArrowUpRight, LayoutGrid, List, MapPin } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 export const AdminDashboard = () => {
@@ -15,6 +15,7 @@ export const AdminDashboard = () => {
     recent_schools: [],
   });
   const [loading, setLoading] = useState(true);
+  const [viewMode, setViewMode] = useState('card'); // 'card' or 'table'
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -48,14 +49,6 @@ export const AdminDashboard = () => {
       render: (row) => `${row.city || 'N/A'}, ${row.state || ''}`,
     },
     {
-      header: 'Plan',
-      render: (row) => (
-        <span className="badge badge-role">
-          {row.subscription_plan}
-        </span>
-      ),
-    },
-    {
       header: 'Status',
       render: (row) => (
         <span className={`badge badge-${row.status}`}>
@@ -85,7 +78,7 @@ export const AdminDashboard = () => {
           </h1>
           <p className="page-subtitle">Platform-wide statistics, active tenant schools, and revenue</p>
         </div>
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
+        <div>
           <button className="btn btn-primary" onClick={() => navigate('/admin/schools?add=true')}>
             <Plus size={16} /> Register School
           </button>
@@ -112,18 +105,106 @@ export const AdminDashboard = () => {
 
       {/* Recent Schools Section */}
       <div style={{ marginTop: '2rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-          <h2 style={{ fontSize: '1.25rem', fontWeight: '700', color: 'var(--text-primary)' }}>Recently Registered Schools</h2>
-          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/admin/schools')}>
-            View All Schools
-          </button>
+        <div className="section-header">
+          <h2>Recently Registered Schools</h2>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <div className="view-toggle">
+              <button
+                type="button"
+                className={`view-toggle-btn ${viewMode === 'card' ? 'active' : ''}`}
+                onClick={() => setViewMode('card')}
+                title="Card Grid View"
+              >
+                <LayoutGrid size={14} /> Cards
+              </button>
+              <button
+                type="button"
+                className={`view-toggle-btn ${viewMode === 'table' ? 'active' : ''}`}
+                onClick={() => setViewMode('table')}
+                title="Table View"
+              >
+                <List size={14} /> Table
+              </button>
+            </div>
+            <button className="btn btn-secondary btn-sm" onClick={() => navigate('/admin/schools')}>
+              All Schools <ArrowUpRight size={13} />
+            </button>
+          </div>
         </div>
-        <Table
-          columns={schoolColumns}
-          data={stats.recent_schools || []}
-          loading={loading}
-          emptyMessage="No schools registered yet."
-        />
+
+        {viewMode === 'card' ? (
+          loading ? (
+            <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-secondary)' }}>
+              Loading schools...
+            </div>
+          ) : (stats.recent_schools || []).length === 0 ? (
+            <div className="glass-card" style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-secondary)' }}>
+              No schools registered yet.
+            </div>
+          ) : (
+            <div className="items-grid">
+              {(stats.recent_schools || []).map((school) => (
+                <div key={school.id} className="entity-card">
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.65rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                        <div
+                          style={{
+                            width: '40px',
+                            height: '40px',
+                            borderRadius: 'var(--radius-md)',
+                            background: 'rgba(79, 70, 229, 0.15)',
+                            color: '#818cf8',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                            border: '1px solid rgba(79, 70, 229, 0.3)',
+                          }}
+                        >
+                          <Building2 size={20} />
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '600', color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                            {school.name}
+                          </h4>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}>
+                            <MapPin size={10} />
+                            <span>{school.city ? `${school.city}, ${school.state || ''}` : 'Location unlisted'}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <span className={`badge badge-${school.status}`} style={{ textTransform: 'capitalize', flexShrink: 0 }}>
+                        {school.status}
+                      </span>
+                    </div>
+
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.65rem' }}>
+                      Principal: <strong style={{ color: '#06b6d4' }}>{school.principal_name || 'Not assigned'}</strong>
+                    </div>
+                  </div>
+
+                  <div className="entity-card-actions">
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      style={{ width: '100%', justifyContent: 'center' }}
+                      onClick={() => navigate(`/admin/schools/${school.id}`)}
+                    >
+                      View Details <ArrowUpRight size={13} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : (
+          <Table
+            columns={schoolColumns}
+            data={stats.recent_schools || []}
+            loading={loading}
+            emptyMessage="No schools registered yet."
+          />
+        )}
       </div>
     </div>
   );

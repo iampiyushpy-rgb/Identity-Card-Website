@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { schoolApi } from '../../api/schoolApi';
 import { Table } from '../../components/Table';
-import { RefreshCw, ArrowRight, CheckCircle2, AlertCircle, Users } from 'lucide-react';
+import { RefreshCw, ArrowRight, CheckCircle2 } from 'lucide-react';
 
 export const SessionChange = () => {
   const [sessions, setSessions] = useState([]);
@@ -163,39 +163,41 @@ export const SessionChange = () => {
       )}
 
       {/* Two Column Layout for Active Session & Session List */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
+      <div className="details-grid" style={{ marginBottom: '2rem' }}>
         {/* Source Filter */}
         <div className="glass-card">
           <h3 style={{ fontSize: '1.05rem', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '1rem' }}>
             1. Select Source Cohort
           </h3>
-          <div className="form-group">
-            <label className="form-label">Source Session</label>
-            <select
-              className="form-control"
-              value={sourceSession}
-              onChange={(e) => setSourceSession(e.target.value)}
-            >
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} {s.is_active ? '(Active)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Source Class Grade</label>
-            <select
-              className="form-control"
-              value={sourceClass}
-              onChange={(e) => setSourceClass(e.target.value)}
-            >
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+          <div className="form-grid-2">
+            <div className="form-group">
+              <label className="form-label">Source Session</label>
+              <select
+                className="form-control"
+                value={sourceSession}
+                onChange={(e) => setSourceSession(e.target.value)}
+              >
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} {s.is_active ? '(Active)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Source Class Grade</label>
+              <select
+                className="form-control"
+                value={sourceClass}
+                onChange={(e) => setSourceClass(e.target.value)}
+              >
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
@@ -204,7 +206,7 @@ export const SessionChange = () => {
           <h3 style={{ fontSize: '1.05rem', fontWeight: '700', color: '#818cf8', marginBottom: '1rem' }}>
             2. Choose Target Destination
           </h3>
-          <div className="form-row">
+          <div className="form-grid-2">
             <div className="form-group">
               <label className="form-label">Target Session *</label>
               <select
@@ -237,32 +239,31 @@ export const SessionChange = () => {
                 ))}
               </select>
             </div>
-          </div>
-
-          <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Target Section *</label>
-            <select
-              className="form-control"
-              value={targetSection}
-              onChange={(e) => setTargetSection(e.target.value)}
-              required
-            >
-              <option value="">Select Section...</option>
-              {sections
-                .filter((sec) => !targetClass || String(sec.class_level) === String(targetClass))
-                .map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.class_name} - {s.name}
-                  </option>
-                ))}
-            </select>
+            <div className="form-group form-grid-full" style={{ marginBottom: 0 }}>
+              <label className="form-label">Target Section *</label>
+              <select
+                className="form-control"
+                value={targetSection}
+                onChange={(e) => setTargetSection(e.target.value)}
+                required
+              >
+                <option value="">Select Section...</option>
+                {sections
+                  .filter((sec) => !targetClass || String(sec.class_level) === String(targetClass))
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.class_name} - {s.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Student Selection Table */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-        <h2 style={{ fontSize: '1.15rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+      <div className="section-header">
+        <h2>
           Select Students to Promote ({selectedStudentIds.length} of {eligibleStudents.length} selected)
         </h2>
         <button
@@ -283,5 +284,5 @@ export const SessionChange = () => {
     </div>
   );
 };
-export default SessionChange;
 
+export default SessionChange;

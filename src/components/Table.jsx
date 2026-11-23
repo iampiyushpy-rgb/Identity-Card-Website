@@ -32,7 +32,12 @@ export const Table = ({
         </div>
       )}
 
-      <div className="table-scroll-wrapper" style={{ overflowX: 'auto' }}>
+      {/* Subtle swipe hint for mobile users */}
+      <div className="table-scroll-hint">
+        Scroll horizontally for more columns →
+      </div>
+
+      <div className="table-scroll-wrapper">
         <table className="custom-table">
           <thead>
             <tr>
@@ -73,3 +78,5 @@ export const Table = ({
     </div>
   );
 };
+
+export default Table;

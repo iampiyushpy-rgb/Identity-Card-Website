@@ -12,7 +12,7 @@ export const ThemeProvider = ({ children }) => {
     } catch (e) {
       console.warn('Could not read theme from localStorage', e);
     }
-    return 'dark'; // Default theme
+    return 'light'; // Default theme
   });
 
   useEffect(() => {

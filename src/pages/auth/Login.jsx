@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
-import { IdCard, ShieldCheck, School, BookOpen, ArrowRight, AlertCircle, Eye, EyeOff, CheckCircle2, LogOut, Sun, Moon } from 'lucide-react';
+import { IdCard, ShieldCheck, School, BookOpen, ArrowRight, AlertCircle, Eye, EyeOff, CheckCircle2, LogOut } from 'lucide-react';
 
 export const Login = () => {
   const [username, setUsername] = useState('');
@@ -13,7 +13,7 @@ export const Login = () => {
   const [authenticatingRole, setAuthenticatingRole] = useState(null);
 
   const { login, logout, user, isAuthenticated } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+  const { theme } = useTheme();
   const navigate = useNavigate();
 
   const getDashboardPath = (userRole) => {
@@ -59,43 +59,17 @@ export const Login = () => {
     <div
       className="id-theme-bg"
       style={{
-        minHeight: '100vh',
+        minHeight: '100dvh',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '1.25rem 1rem',
+        padding: '1.25rem 0.75rem',
         position: 'relative',
         overflow: 'hidden',
+        width: '100%',
       }}
     >
-      {/* Quick Theme Switcher */}
-      <button
-        type="button"
-        onClick={toggleTheme}
-        style={{
-          position: 'absolute',
-          top: '1rem',
-          right: '1rem',
-          zIndex: 50,
-          width: '36px',
-          height: '36px',
-          borderRadius: '50%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'var(--bg-secondary)',
-          border: '1px solid var(--border-color)',
-          color: 'var(--text-primary)',
-          boxShadow: 'var(--shadow-sm)',
-          cursor: 'pointer',
-          transition: 'var(--transition)',
-        }}
-        title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
-      >
-        {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-      </button>
-
       {/* Lanyard & Clip Simulation */}
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: '-6px', zIndex: 20 }}>
         <div className="lanyard-strap" title="TechRavisha Secure Lanyard"></div>
@@ -104,9 +78,9 @@ export const Login = () => {
         </div>
       </div>
 
-      <div style={{ width: '100%', maxWidth: '380px', position: 'relative', zIndex: 10 }}>
+      <div style={{ width: '100%', maxWidth: '390px', position: 'relative', zIndex: 10 }}>
         {/* Main ID Access Card */}
-        <div className="id-pass-card" style={{ padding: '0 1.35rem 1.25rem 1.35rem', borderRadius: '16px' }}>
+        <div className="id-pass-card" style={{ padding: '0 1.25rem 1.25rem 1.25rem' }}>
           {/* Card Punch Hole */}
           <div className="badge-punch-slot"></div>
 
@@ -128,17 +102,18 @@ export const Login = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
               <div
                 style={{
-                  width: '26px',
-                  height: '26px',
+                  width: '28px',
+                  height: '28px',
                   borderRadius: '6px',
                   background: 'linear-gradient(135deg, #4f46e5, #06b6d4)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   color: '#fff',
+                  flexShrink: 0,
                 }}
               >
-                <IdCard size={15} />
+                <IdCard size={16} />
               </div>
               <div>
                 <div 
@@ -154,7 +129,7 @@ export const Login = () => {
             </div>
 
             {/* Smart Chip & Hologram Seal */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
               <div className="smart-chip-gold" title="EMV Smart Security Chip"></div>
               <div className="hologram-seal" style={{ width: '22px', height: '22px', fontSize: '0.55rem' }} title="Authentic Holographic Seal">
                 TR
@@ -174,11 +149,13 @@ export const Login = () => {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.5rem',
                 fontSize: '0.75rem',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: theme === 'light' ? '#059669' : '#34d399' }}>
-                <CheckCircle2 size={15} />
+                <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
                 <span>Active: <strong>{user.username}</strong> ({user.role})</span>
               </div>
               <div style={{ display: 'flex', gap: '0.4rem' }}>
@@ -206,7 +183,7 @@ export const Login = () => {
           <div style={{ textAlign: 'center', marginBottom: '0.85rem' }}>
             <h2 style={{ fontSize: '1.15rem', fontWeight: '800', color: 'var(--text-primary)', lineHeight: 1.2 }}>Access Authorization</h2>
             <p style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
-              Click any One-Click Keycard below or enter credentials manually
+              Select an Instant Keycard or enter credentials
             </p>
           </div>
 
@@ -245,7 +222,7 @@ export const Login = () => {
                   if (error) setError('');
                 }}
                 autoComplete="username"
-                style={{ padding: '0.48rem 0.75rem', fontSize: '0.825rem' }}
+                style={{ padding: '0.55rem 0.75rem', minHeight: '42px' }}
                 required
               />
             </div>
@@ -265,7 +242,7 @@ export const Login = () => {
                     if (error) setError('');
                   }}
                   autoComplete="current-password"
-                  style={{ padding: '0.48rem 2.2rem 0.48rem 0.75rem', fontSize: '0.825rem' }}
+                  style={{ padding: '0.55rem 2.4rem 0.55rem 0.75rem', minHeight: '42px' }}
                   required
                 />
                 <button
@@ -282,11 +259,12 @@ export const Login = () => {
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
-                    padding: 0,
+                    padding: '0.35rem',
                   }}
                   title={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
             </div>
@@ -294,14 +272,14 @@ export const Login = () => {
             <button
               type="submit"
               className="btn btn-primary"
-              style={{ width: '100%', marginTop: '0.35rem', padding: '0.6rem 0.75rem', fontSize: '0.85rem' }}
+              style={{ width: '100%', marginTop: '0.35rem', padding: '0.65rem 0.75rem', fontSize: '0.875rem', minHeight: '44px' }}
               disabled={loading}
             >
               {loading && !authenticatingRole ? (
                 'Scanning Credentials...'
               ) : (
                 <>
-                  Authorize Pass <ArrowRight size={15} />
+                  Authorize Pass <ArrowRight size={16} />
                 </>
               )}
             </button>
@@ -326,7 +304,7 @@ export const Login = () => {
                 style={{
                   flexDirection: 'column',
                   gap: '0.15rem',
-                  padding: '0.45rem 0.2rem',
+                  padding: '0.5rem 0.35rem',
                   border: authenticatingRole === 'admin' 
                     ? '1px solid #f87171' 
                     : (theme === 'light' ? '1px solid rgba(239, 68, 68, 0.35)' : '1px solid rgba(239, 68, 68, 0.35)'),
@@ -334,9 +312,11 @@ export const Login = () => {
                   transition: 'all 0.2s ease',
                 }}
               >
-                <ShieldCheck size={14} color="#f87171" />
-                <span className="keycard-title" style={{ fontSize: '0.68rem', fontWeight: '700', color: 'var(--text-primary)' }}>Super Admin</span>
-                <span className="keycard-sub" style={{ fontSize: '0.58rem', color: 'var(--text-muted)' }}>admin123</span>
+                <ShieldCheck size={16} color="#f87171" style={{ flexShrink: 0 }} />
+                <div>
+                  <span className="keycard-title" style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--text-primary)' }}>Super Admin</span>
+                  <span className="keycard-sub" style={{ fontSize: '0.6rem', color: 'var(--text-muted)' }}>admin123</span>
+                </div>
               </button>
 
               <button
@@ -347,7 +327,7 @@ export const Login = () => {
                 style={{
                   flexDirection: 'column',
                   gap: '0.15rem',
-                  padding: '0.45rem 0.2rem',
+                  padding: '0.5rem 0.35rem',
                   border: authenticatingRole === 'school' 
                     ? '1px solid #818cf8' 
                     : (theme === 'light' ? '1px solid rgba(99, 102, 241, 0.35)' : '1px solid rgba(99, 102, 241, 0.35)'),
@@ -355,9 +335,11 @@ export const Login = () => {
                   transition: 'all 0.2s ease',
                 }}
               >
-                <School size={14} color="#818cf8" />
-                <span className="keycard-title" style={{ fontSize: '0.68rem', fontWeight: '700', color: 'var(--text-primary)' }}>School</span>
-                <span className="keycard-sub" style={{ fontSize: '0.58rem', color: 'var(--text-muted)' }}>school123</span>
+                <School size={16} color="#818cf8" style={{ flexShrink: 0 }} />
+                <div>
+                  <span className="keycard-title" style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--text-primary)' }}>School Admin</span>
+                  <span className="keycard-sub" style={{ fontSize: '0.6rem', color: 'var(--text-muted)' }}>school123</span>
+                </div>
               </button>
 
               <button
@@ -368,7 +350,7 @@ export const Login = () => {
                 style={{
                   flexDirection: 'column',
                   gap: '0.15rem',
-                  padding: '0.45rem 0.2rem',
+                  padding: '0.5rem 0.35rem',
                   border: authenticatingRole === 'teacher' 
                     ? '1px solid #34d399' 
                     : (theme === 'light' ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(16, 185, 129, 0.35)'),
@@ -376,13 +358,15 @@ export const Login = () => {
                   transition: 'all 0.2s ease',
                 }}
               >
-                <BookOpen size={14} color="#34d399" />
-                <span className="keycard-title" style={{ fontSize: '0.68rem', fontWeight: '700', color: 'var(--text-primary)' }}>Teacher</span>
-                <span className="keycard-sub" style={{ fontSize: '0.58rem', color: 'var(--text-muted)' }}>teacher123</span>
+                <BookOpen size={16} color="#34d399" style={{ flexShrink: 0 }} />
+                <div>
+                  <span className="keycard-title" style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--text-primary)' }}>Teacher</span>
+                  <span className="keycard-sub" style={{ fontSize: '0.6rem', color: 'var(--text-muted)' }}>teacher123</span>
+                </div>
               </button>
             </div>
             {authenticatingRole && (
-              <div style={{ textAlign: 'center', marginTop: '0.35rem', fontSize: '0.65rem', color: '#06b6d4' }}>
+              <div style={{ textAlign: 'center', marginTop: '0.45rem', fontSize: '0.7rem', color: '#06b6d4', fontWeight: '600' }}>
                 Authorizing {authenticatingRole} pass...
               </div>
             )}
@@ -390,7 +374,7 @@ export const Login = () => {
 
           {/* Barcode Strip at Bottom */}
           <div style={{ marginTop: '0.75rem' }}>
-            <div className="security-barcode-strip" style={{ padding: '0.3rem 0.6rem' }}>
+            <div className="security-barcode-strip" style={{ padding: '0.35rem 0.6rem' }}>
               <span className="barcode-sim" style={{ fontSize: '0.68rem' }}>|||| ||| ||||| || ||||</span>
               <span style={{ fontSize: '0.6rem', fontWeight: '700', color: '#64748b' }}>PASS-TR-2026-NFC</span>
             </div>
@@ -406,4 +390,3 @@ export const Login = () => {
 };
 
 export default Login;
-

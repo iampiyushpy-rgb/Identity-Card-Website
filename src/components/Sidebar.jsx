@@ -7,7 +7,6 @@ import {
   Users,
   CreditCard,
   ShieldCheck,
-  KeyRound,
   GraduationCap,
   Layers,
   UserCheck,
@@ -24,7 +23,6 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
     { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
     { name: 'Schools Directory', path: '/admin/schools', icon: Building2 },
     { name: 'Payment History', path: '/admin/payments', icon: CreditCard },
-    { name: 'School Security', path: '/admin/school-security', icon: KeyRound },
     { name: 'Profile & Security', path: '/admin/profile-security', icon: ShieldCheck },
   ];
 
@@ -59,7 +57,7 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
         flexDirection: 'column',
         position: 'sticky',
         top: 0,
-        height: '100vh',
+        height: '100dvh',
         zIndex: 40,
         flexShrink: 0,
       }}
@@ -73,6 +71,7 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
           justifyContent: 'space-between',
           padding: '0 1.25rem',
           borderBottom: '1px solid var(--border-color)',
+          flexShrink: 0,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -96,9 +95,6 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
           <div>
             <div style={{ fontWeight: '800', fontSize: '1.1rem', letterSpacing: '-0.02em', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               Tech<span style={{ color: '#06b6d4' }}>Ravisha</span>
-              <div className="rfid-wave-ring" title="Smart NFC/RFID Online">
-                <span></span><span></span><span></span><span></span>
-              </div>
             </div>
             <div style={{ fontSize: '0.625rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: '700' }}>
               Smart ID Card Suite
@@ -118,7 +114,7 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
       </div>
 
       {/* Navigation Links */}
-      <nav style={{ padding: '1.5rem 1rem', flex: 1, overflowY: 'auto' }}>
+      <nav style={{ padding: '1.5rem 1rem', flex: 1, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
         <div style={{ fontSize: '0.75rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', marginBottom: '0.75rem', paddingLeft: '0.75rem' }}>
           Main Menu
         </div>
@@ -139,23 +135,8 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
           })}
         </div>
       </nav>
-
-      {/* Bottom Info Card */}
-      <div style={{ padding: '1rem', borderTop: '1px solid var(--border-color)' }}>
-        <div
-          style={{
-            background: 'var(--bg-glass)',
-            borderRadius: 'var(--radius-md)',
-            padding: '0.85rem',
-            border: '1px solid var(--border-color)',
-            fontSize: '0.75rem',
-            color: 'var(--text-secondary)',
-          }}
-        >
-          <div style={{ fontWeight: '600', color: 'var(--text-primary)', marginBottom: '0.2rem' }}>Next-Gen System</div>
-          <div>RFID & QR Smart ID generation enabled.</div>
-        </div>
-      </div>
     </aside>
   );
 };
+
+export default Sidebar;

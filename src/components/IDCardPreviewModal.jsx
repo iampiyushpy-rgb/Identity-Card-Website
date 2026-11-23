@@ -21,7 +21,7 @@ export const IDCardPreviewModal = ({ isOpen, onClose, student, school }) => {
       isOpen={isOpen}
       onClose={onClose}
       title="Official Student ID Card - TechRavisha"
-      maxWidth="500px"
+      maxWidth="520px"
       footer={
         <>
           <button className="btn btn-secondary" onClick={onClose}>
@@ -33,10 +33,10 @@ export const IDCardPreviewModal = ({ isOpen, onClose, student, school }) => {
         </>
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '0.5rem 0' }}>
+      <div className="id-card-stage">
         {/* Lanyard & Metallic Clip */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: '-10px', zIndex: 15 }}>
-          <div className="lanyard-strap" style={{ height: '60px', width: '28px' }}></div>
+          <div className="lanyard-strap" style={{ height: '52px', width: '28px' }}></div>
           <div className="metallic-clip" style={{ width: '38px', height: '22px' }}>
             <div className="metallic-clip-pin"></div>
           </div>
@@ -137,10 +137,12 @@ export const IDCardPreviewModal = ({ isOpen, onClose, student, school }) => {
           </div>
         </div>
 
-        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textAlign: 'center', marginTop: '1rem' }}>
+        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textAlign: 'center', marginTop: '1.25rem' }}>
           TechRavisha Verified Smart ID • Standard CR80 PVC Specifications
         </div>
       </div>
     </Modal>
   );
 };
+
+export default IDCardPreviewModal;

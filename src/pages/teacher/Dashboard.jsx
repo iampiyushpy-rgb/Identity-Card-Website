@@ -4,7 +4,17 @@ import { useAuth } from '../../context/AuthContext';
 import { StatsCard } from '../../components/StatsCard';
 import { Table } from '../../components/Table';
 import { IDCardPreviewModal } from '../../components/IDCardPreviewModal';
-import { Users, BookOpen, UserPlus, IdCard, Eye, Layers } from 'lucide-react';
+import {
+  Users,
+  BookOpen,
+  UserPlus,
+  IdCard,
+  Eye,
+  Layers,
+  LayoutGrid,
+  List,
+  ArrowRight,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 export const TeacherDashboard = () => {
@@ -15,6 +25,7 @@ export const TeacherDashboard = () => {
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [previewStudent, setPreviewStudent] = useState(null);
+  const [viewMode, setViewMode] = useState('card'); // 'card' or 'table'
 
   useEffect(() => {
     fetchTeacherData();
@@ -83,7 +94,7 @@ export const TeacherDashboard = () => {
             {profile?.designation || 'Teacher'} • {user?.school_name || 'School Faculty'}
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
+        <div>
           <button className="btn btn-primary" onClick={() => navigate('/teacher/add-student')}>
             <UserPlus size={16} /> Enroll Student
           </button>
@@ -124,19 +135,121 @@ export const TeacherDashboard = () => {
 
       {/* Recent Students */}
       <div style={{ marginTop: '2rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-          <h2 style={{ fontSize: '1.25rem', fontWeight: '700', color: 'var(--text-primary)' }}>Class Students Overview</h2>
-          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/teacher/students')}>
-            View Full Roster
-          </button>
+        <div className="section-header">
+          <h2>Class Students Overview</h2>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <div className="view-toggle">
+              <button
+                type="button"
+                className={`view-toggle-btn ${viewMode === 'card' ? 'active' : ''}`}
+                onClick={() => setViewMode('card')}
+                title="Card Grid View"
+              >
+                <LayoutGrid size={14} /> Cards
+              </button>
+              <button
+                type="button"
+                className={`view-toggle-btn ${viewMode === 'table' ? 'active' : ''}`}
+                onClick={() => setViewMode('table')}
+                title="Table View"
+              >
+                <List size={14} /> Table
+              </button>
+            </div>
+            <button className="btn btn-secondary btn-sm" onClick={() => navigate('/teacher/students')}>
+              Full Roster <ArrowRight size={13} />
+            </button>
+          </div>
         </div>
 
-        <Table
-          columns={columns}
-          data={students.slice(0, 6)}
-          loading={loading}
-          emptyMessage="No students assigned to your classes yet."
-        />
+        {viewMode === 'card' ? (
+          loading ? (
+            <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-secondary)' }}>
+              Loading students...
+            </div>
+          ) : students.length === 0 ? (
+            <div className="glass-card" style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-secondary)' }}>
+              No students assigned to your classes yet.
+            </div>
+          ) : (
+            <div className="items-grid">
+              {students.slice(0, 6).map((student) => (
+                <div key={student.id} className="entity-card">
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.65rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                        {student.photo ? (
+                          <img
+                            src={student.photo}
+                            alt=""
+                            style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--border-color)', flexShrink: 0 }}
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              width: '40px',
+                              height: '40px',
+                              borderRadius: '50%',
+                              background: 'rgba(79, 70, 229, 0.2)',
+                              color: '#818cf8',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontWeight: '700',
+                              fontSize: '1rem',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {student.first_name?.[0] || 'S'}
+                          </div>
+                        )}
+                        <div style={{ minWidth: 0 }}>
+                          <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: '600', color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                            {student.full_name}
+                          </h4>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                            Adm: <strong>{student.admission_number}</strong>
+                          </div>
+                        </div>
+                      </div>
+                      <span className={`badge badge-${student.id_card_status}`} style={{ textTransform: 'capitalize', flexShrink: 0 }}>
+                        {student.id_card_status}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBottom: '0.5rem' }}>
+                      <span style={{ fontSize: '0.72rem', background: 'var(--bg-card-subtle)', padding: '0.2rem 0.5rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                        {student.class_name || 'Class'} - {student.section_name || 'Sec'}
+                      </span>
+                      {student.roll_number && (
+                        <span style={{ fontSize: '0.72rem', background: 'var(--bg-card-subtle)', padding: '0.2rem 0.5rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                          Roll #{student.roll_number}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="entity-card-actions">
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      style={{ width: '100%', justifyContent: 'center' }}
+                      onClick={() => setPreviewStudent(student)}
+                    >
+                      <Eye size={13} /> Preview Card
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : (
+          <Table
+            columns={columns}
+            data={students.slice(0, 6)}
+            loading={loading}
+            emptyMessage="No students assigned to your classes yet."
+          />
+        )}
       </div>
 
       {/* Preview Modal */}
@@ -148,4 +261,5 @@ export const TeacherDashboard = () => {
     </div>
   );
 };
+
 export default TeacherDashboard;

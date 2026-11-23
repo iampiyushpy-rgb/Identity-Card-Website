@@ -90,7 +90,7 @@ export const MyProfileSecurity = () => {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '1.5rem' }}>
+      <div className="details-grid">
         {/* Profile Info */}
         <div className="glass-card">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
@@ -104,6 +104,7 @@ export const MyProfileSecurity = () => {
                 alignItems: 'center',
                 justifyContent: 'center',
                 color: '#818cf8',
+                flexShrink: 0,
               }}
             >
               <User size={20} />
@@ -167,7 +168,7 @@ export const MyProfileSecurity = () => {
               />
             </div>
 
-            <button type="submit" className="btn btn-primary" disabled={savingProfile} style={{ marginTop: '0.5rem' }}>
+            <button type="submit" className="btn btn-primary" disabled={savingProfile} style={{ marginTop: '0.5rem', width: '100%' }}>
               {savingProfile ? 'Saving...' : 'Save Profile Changes'}
             </button>
           </form>
@@ -186,6 +187,7 @@ export const MyProfileSecurity = () => {
                 alignItems: 'center',
                 justifyContent: 'center',
                 color: '#fbbf24',
+                flexShrink: 0,
               }}
             >
               <Lock size={20} />
@@ -244,7 +246,7 @@ export const MyProfileSecurity = () => {
               />
             </div>
 
-            <button type="submit" className="btn btn-primary" disabled={savingPassword} style={{ marginTop: '0.5rem' }}>
+            <button type="submit" className="btn btn-primary" disabled={savingPassword} style={{ marginTop: '0.5rem', width: '100%' }}>
               {savingPassword ? 'Updating...' : 'Update Password'}
             </button>
           </form>
@@ -253,5 +255,5 @@ export const MyProfileSecurity = () => {
     </div>
   );
 };
-export default MyProfileSecurity;
 
+export default MyProfileSecurity;

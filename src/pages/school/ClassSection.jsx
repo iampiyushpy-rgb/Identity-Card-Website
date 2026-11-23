@@ -2,7 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { schoolApi } from '../../api/schoolApi';
 import { Table } from '../../components/Table';
 import { Modal } from '../../components/Modal';
-import { Layers, Plus, UserCheck, Calendar, Edit2, Trash2 } from 'lucide-react';
+import {
+  Layers,
+  Plus,
+  UserCheck,
+  Calendar,
+  Edit2,
+  Trash2,
+  LayoutGrid,
+  List,
+  GraduationCap,
+  Users,
+} from 'lucide-react';
 
 export const ClassSection = () => {
   const [classes, setClasses] = useState([]);
@@ -11,6 +22,8 @@ export const ClassSection = () => {
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [viewMode, setViewMode] = useState('card'); // 'card' or 'table'
+  const [selectedClassFilter, setSelectedClassFilter] = useState('');
 
   // Creation Modals
   const [isClassModalOpen, setIsClassModalOpen] = useState(false);
@@ -195,7 +208,7 @@ export const ClassSection = () => {
       header: 'Assigned Class Teacher',
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <UserCheck size={16} color={row.teacher_name ? 'var(--success)' : '#6b7280'} />
+          <UserCheck size={16} color={row.teacher_name ? '#10b981' : '#6b7280'} />
           <span style={{ color: row.teacher_name ? 'var(--text-primary)' : 'var(--text-muted)' }}>
             {row.teacher_name || 'Unassigned'}
           </span>
@@ -217,7 +230,7 @@ export const ClassSection = () => {
           <button
             className="btn btn-secondary btn-sm"
             onClick={() => handleDeleteSection(row.id, `${row.class_name} - ${row.name}`)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: 'var(--danger, #ef4444)' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: '#f43f5e' }}
             title="Delete Section"
           >
             <Trash2 size={13} />
@@ -226,6 +239,11 @@ export const ClassSection = () => {
       ),
     },
   ];
+
+  const filteredSections = sections.filter((s) => {
+    if (!selectedClassFilter) return true;
+    return String(s.class_level) === String(selectedClassFilter);
+  });
 
   return (
     <div>
@@ -236,7 +254,27 @@ export const ClassSection = () => {
           </h1>
           <p className="page-subtitle">Configure classes, divisions, and assign class teacher responsibilities</p>
         </div>
-        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          {/* View Toggle */}
+          <div className="view-toggle">
+            <button
+              type="button"
+              className={`view-toggle-btn ${viewMode === 'card' ? 'active' : ''}`}
+              onClick={() => setViewMode('card')}
+              title="Card Grid View"
+            >
+              <LayoutGrid size={15} /> Card View
+            </button>
+            <button
+              type="button"
+              className={`view-toggle-btn ${viewMode === 'table' ? 'active' : ''}`}
+              onClick={() => setViewMode('table')}
+              title="Table View"
+            >
+              <List size={15} /> Table View
+            </button>
+          </div>
+
           <button className="btn btn-secondary" onClick={() => setIsSessionModalOpen(true)}>
             <Calendar size={16} /> Add Session
           </button>
@@ -263,7 +301,8 @@ export const ClassSection = () => {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '1rem', marginBottom: '2rem' }}>
+      {/* Academic Classes Overview Grid */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
         {classes.map((c) => (
           <div key={c.id} className="glass-card" style={{ padding: '1rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
             <div>
@@ -272,7 +311,7 @@ export const ClassSection = () => {
                 <button
                   type="button"
                   onClick={() => handleOpenEditClass(c)}
-                  style={{ color: 'var(--text-secondary)', padding: '0.2rem', cursor: 'pointer' }}
+                  style={{ color: 'var(--text-secondary)', padding: '0.2rem', cursor: 'pointer', background: 'none', border: 'none' }}
                   title="Edit Class"
                 >
                   <Edit2 size={14} />
@@ -286,19 +325,104 @@ export const ClassSection = () => {
         ))}
       </div>
 
-      <Table
-        columns={columns}
-        data={sections}
-        loading={loading}
-        emptyMessage="No sections created yet. Add a class and section to get started."
-      />
+      {/* Filter Bar for Sections */}
+      <div className="glass-card filter-bar" style={{ padding: '0.85rem 1rem', marginBottom: '1.5rem' }}>
+        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: '500' }}>Filter Sections by Class:</span>
+        <select
+          className="filter-control"
+          value={selectedClassFilter}
+          onChange={(e) => setSelectedClassFilter(e.target.value)}
+          style={{ minWidth: '180px' }}
+        >
+          <option value="">All Academic Classes</option>
+          {classes.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        {selectedClassFilter && (
+          <button className="btn btn-secondary btn-sm" onClick={() => setSelectedClassFilter('')}>
+            Show All
+          </button>
+        )}
+      </div>
+
+      {/* Conditional Rendering: Card Format vs Table Format for Sections */}
+      {viewMode === 'card' ? (
+        loading ? (
+          <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
+            Loading sections...
+          </div>
+        ) : filteredSections.length === 0 ? (
+          <div className="glass-card" style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
+            No sections found. Add a class and section to get started.
+          </div>
+        ) : (
+          <div className="items-grid">
+            {filteredSections.map((sec) => (
+              <div key={sec.id} className="entity-card">
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
+                    <div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        {sec.class_name}
+                      </div>
+                      <h4 style={{ margin: '0.2rem 0 0', fontSize: '1.1rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+                        Section {sec.name}
+                      </h4>
+                    </div>
+                    <span className="badge badge-role" style={{ fontSize: '0.75rem' }}>
+                      {sec.class_name} - {sec.name}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 0.75rem', background: 'var(--bg-card-subtle)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', marginBottom: '0.75rem' }}>
+                    <UserCheck size={16} color={sec.teacher_name ? '#10b981' : 'var(--text-muted)'} style={{ flexShrink: 0 }} />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Class Teacher:</div>
+                      <div style={{ fontSize: '0.85rem', fontWeight: '600', color: sec.teacher_name ? 'var(--text-primary)' : 'var(--text-muted)', wordBreak: 'break-word' }}>
+                        {sec.teacher_name || 'Unassigned'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="entity-card-actions">
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    style={{ flex: 1, justifyContent: 'center' }}
+                    onClick={() => handleOpenEditSection(sec)}
+                  >
+                    <Edit2 size={13} /> Edit
+                  </button>
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    style={{ flex: 1, justifyContent: 'center', color: '#f43f5e' }}
+                    onClick={() => handleDeleteSection(sec.id, `${sec.class_name} - ${sec.name}`)}
+                  >
+                    <Trash2 size={13} /> Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : (
+        <Table
+          columns={columns}
+          data={filteredSections}
+          loading={loading}
+          emptyMessage="No sections created yet. Add a class and section to get started."
+        />
+      )}
 
       {/* Edit Section Modal */}
       <Modal
         isOpen={isEditSectionModalOpen}
         onClose={() => setIsEditSectionModalOpen(false)}
         title={`Edit Section: ${editingSection?.class_name || ''} - Section ${editingSection?.name || ''}`}
-        maxWidth="500px"
+        maxWidth="520px"
       >
         {editError && (
           <div style={{ background: 'rgba(244, 63, 94, 0.15)', color: 'var(--accent-rose, #e11d48)', padding: '0.75rem 1rem', borderRadius: 'var(--radius-md)', marginBottom: '1rem', fontSize: '0.85rem' }}>
@@ -307,55 +431,57 @@ export const ClassSection = () => {
         )}
 
         <form onSubmit={handleUpdateSection}>
-          <div className="form-group">
-            <label className="form-label">Academic Class *</label>
-            <select
-              className="form-control"
-              value={editSectionClassId}
-              onChange={(e) => setEditSectionClassId(e.target.value)}
-              required
-            >
-              <option value="">Select Class...</option>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+          <div className="form-grid-2">
+            <div className="form-group">
+              <label className="form-label">Academic Class *</label>
+              <select
+                className="form-control"
+                value={editSectionClassId}
+                onChange={(e) => setEditSectionClassId(e.target.value)}
+                required
+              >
+                <option value="">Select Class...</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Section Name / Division *</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. A, B, or Aster"
+                value={editSectionName}
+                onChange={(e) => setEditSectionName(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="form-group form-grid-full">
+              <label className="form-label">Assigned Class Teacher</label>
+              <select
+                className="form-control"
+                value={editSectionTeacherId}
+                onChange={(e) => setEditSectionTeacherId(e.target.value)}
+              >
+                <option value="">-- Unassigned (None) --</option>
+                {teachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.first_name} {t.last_name || ''} ({t.username || 'Teacher'})
+                  </option>
+                ))}
+              </select>
+              <small style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.35rem', display: 'block' }}>
+                Assigning a teacher allows them to view, manage, and add students for this class and section.
+              </small>
+            </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Section Name / Division *</label>
-            <input
-              type="text"
-              className="form-control"
-              placeholder="e.g. A, B, or Aster"
-              value={editSectionName}
-              onChange={(e) => setEditSectionName(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Assigned Class Teacher</label>
-            <select
-              className="form-control"
-              value={editSectionTeacherId}
-              onChange={(e) => setEditSectionTeacherId(e.target.value)}
-            >
-              <option value="">-- Unassigned (None) --</option>
-              {teachers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.first_name} {t.last_name || ''} ({t.username || 'Teacher'})
-                </option>
-              ))}
-            </select>
-            <small style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.35rem', display: 'block' }}>
-              Assigning a teacher allows them to view, manage, and add students for this class and section.
-            </small>
-          </div>
-
-          <div className="modal-footer" style={{ margin: '1.5rem -1.5rem -1.5rem', background: 'transparent' }}>
+          <div className="modal-footer" style={{ background: 'transparent' }}>
             <button type="button" className="btn btn-secondary" onClick={() => setIsEditSectionModalOpen(false)}>
               Cancel
             </button>
@@ -385,7 +511,7 @@ export const ClassSection = () => {
             />
           </div>
 
-          <div className="modal-footer" style={{ margin: '1.5rem -1.5rem -1.5rem', background: 'transparent', display: 'flex', justifyContent: 'space-between' }}>
+          <div className="modal-footer" style={{ background: 'transparent', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <button
               type="button"
               className="btn btn-danger btn-sm"
@@ -428,7 +554,7 @@ export const ClassSection = () => {
             />
           </div>
 
-          <div className="modal-footer" style={{ margin: '1.5rem -1.5rem -1.5rem', background: 'transparent' }}>
+          <div className="modal-footer" style={{ background: 'transparent' }}>
             <button type="button" className="btn btn-secondary" onClick={() => setIsClassModalOpen(false)}>
               Cancel
             </button>
@@ -444,54 +570,56 @@ export const ClassSection = () => {
         isOpen={isSectionModalOpen}
         onClose={() => setIsSectionModalOpen(false)}
         title="Add Section to Class"
-        maxWidth="480px"
+        maxWidth="520px"
       >
         <form onSubmit={handleCreateSection}>
-          <div className="form-group">
-            <label className="form-label">Class *</label>
-            <select
-              className="form-control"
-              value={sectionClassId}
-              onChange={(e) => setSectionClassId(e.target.value)}
-              required
-            >
-              <option value="">Select Class...</option>
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+          <div className="form-grid-2">
+            <div className="form-group">
+              <label className="form-label">Class *</label>
+              <select
+                className="form-control"
+                value={sectionClassId}
+                onChange={(e) => setSectionClassId(e.target.value)}
+                required
+              >
+                <option value="">Select Class...</option>
+                {classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Section Name</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="e.g. A, B, or Aster"
+                value={sectionName}
+                onChange={(e) => setSectionName(e.target.value)}
+              />
+            </div>
+
+            <div className="form-group form-grid-full">
+              <label className="form-label">Assign Class Teacher</label>
+              <select
+                className="form-control"
+                value={sectionTeacherId}
+                onChange={(e) => setSectionTeacherId(e.target.value)}
+              >
+                <option value="">None / Assign Later</option>
+                {teachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.first_name} {t.last_name || ''} ({t.username || 'Teacher'})
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Section Name</label>
-            <input
-              type="text"
-              className="form-control"
-              placeholder="e.g. A, B, or Aster"
-              value={sectionName}
-              onChange={(e) => setSectionName(e.target.value)}
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Assign Class Teacher</label>
-            <select
-              className="form-control"
-              value={sectionTeacherId}
-              onChange={(e) => setSectionTeacherId(e.target.value)}
-            >
-              <option value="">None / Assign Later</option>
-              {teachers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.first_name} {t.last_name || ''} ({t.username || 'Teacher'})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="modal-footer" style={{ margin: '1.5rem -1.5rem -1.5rem', background: 'transparent' }}>
+          <div className="modal-footer" style={{ background: 'transparent' }}>
             <button type="button" className="btn btn-secondary" onClick={() => setIsSectionModalOpen(false)}>
               Cancel
             </button>
@@ -522,7 +650,7 @@ export const ClassSection = () => {
             />
           </div>
 
-          <div className="modal-footer" style={{ margin: '1.5rem -1.5rem -1.5rem', background: 'transparent' }}>
+          <div className="modal-footer" style={{ background: 'transparent' }}>
             <button type="button" className="btn btn-secondary" onClick={() => setIsSessionModalOpen(false)}>
               Cancel
             </button>
@@ -535,4 +663,5 @@ export const ClassSection = () => {
     </div>
   );
 };
+
 export default ClassSection;

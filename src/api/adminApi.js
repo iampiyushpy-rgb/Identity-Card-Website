@@ -11,8 +11,6 @@ export const adminApi = {
   updateSchool: (id, data) => axiosInstance.patch(`/schools/${id}/`, data),
   deleteSchool: (id) => axiosInstance.delete(`/schools/${id}/`),
   toggleSchoolStatus: (id) => axiosInstance.post(`/schools/${id}/toggle_status/`),
-  resetSchoolPassword: (id, new_password) =>
-    axiosInstance.post(`/schools/${id}/reset_admin_password/`, { new_password }),
 
   // Payments & Receipts
   getPayments: (params) => axiosInstance.get('/payments/', { params }),

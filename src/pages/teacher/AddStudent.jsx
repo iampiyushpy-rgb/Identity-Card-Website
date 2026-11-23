@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { teacherApi } from '../../api/teacherApi';
-import { UserPlus, ArrowLeft, CheckCircle2, AlertCircle, Upload } from 'lucide-react';
+import { UserPlus, ArrowLeft, CheckCircle2, AlertCircle, GraduationCap, User, Phone, IdCard } from 'lucide-react';
+import { PhotoCaptureInput } from '../../components/PhotoCaptureInput';
 import { useNavigate } from 'react-router-dom';
 
 export const AddStudent = () => {
@@ -125,14 +126,14 @@ export const AddStudent = () => {
   };
 
   return (
-    <div style={{ maxWidth: '800px', margin: '0 auto' }}>
-      <div style={{ marginBottom: '1.5rem' }}>
+    <div style={{ maxWidth: '860px', margin: '0 auto', width: '100%' }}>
+      <div style={{ marginBottom: '1.25rem' }}>
         <button className="btn btn-secondary btn-sm" onClick={() => navigate('/teacher/students')}>
           <ArrowLeft size={16} /> Back to Students
         </button>
       </div>
 
-      <div className="page-header">
+      <div className="page-header" style={{ marginBottom: '1.5rem' }}>
         <div>
           <h1 className="page-title">
             <UserPlus size={28} color="#4f46e5" /> Enroll Student
@@ -141,20 +142,31 @@ export const AddStudent = () => {
         </div>
       </div>
 
-      <div className="glass-card">
-        {success && (
-          <div style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#34d399', padding: '1rem', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <CheckCircle2 size={18} /> {success}
-          </div>
-        )}
-        {error && (
-          <div style={{ background: 'rgba(244, 63, 94, 0.15)', color: '#fb7185', padding: '1rem', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <AlertCircle size={18} /> {error}
-          </div>
-        )}
+      {success && (
+        <div style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#34d399', padding: '1rem', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <CheckCircle2 size={18} /> {success}
+        </div>
+      )}
+      {error && (
+        <div style={{ background: 'rgba(244, 63, 94, 0.15)', color: '#fb7185', padding: '1rem', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <AlertCircle size={18} /> {error}
+        </div>
+      )}
 
-        <form onSubmit={handleSubmit}>
-          <div className="form-row">
+      <form onSubmit={handleSubmit}>
+        {/* Card 1: Student Identity Information in 2-Column Grid */}
+        <div className="form-card-section">
+          <div className="form-card-header">
+            <div className="form-card-header-left">
+              <User size={18} color="#4f46e5" />
+              <div>
+                <div className="form-card-title">Student Identity Information</div>
+                <div className="form-card-desc">Personal name, demographic profile, and biological details</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="form-grid-2">
             <div className="form-group">
               <label className="form-label">First Name *</label>
               <input
@@ -166,6 +178,7 @@ export const AddStudent = () => {
                 required
               />
             </div>
+
             <div className="form-group">
               <label className="form-label">Last Name</label>
               <input
@@ -176,11 +189,62 @@ export const AddStudent = () => {
                 onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
               />
             </div>
+
+            <div className="form-group">
+              <label className="form-label">Gender</label>
+              <select
+                className="form-control"
+                value={formData.gender}
+                onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+              >
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Date of Birth</label>
+              <input
+                type="date"
+                className="form-control"
+                value={formData.dob}
+                onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
+              />
+            </div>
+
+            <div className="form-group form-grid-full" style={{ marginBottom: 0 }}>
+              <label className="form-label">Blood Group</label>
+              <select
+                className="form-control"
+                value={formData.blood_group}
+                onChange={(e) => setFormData({ ...formData, blood_group: e.target.value })}
+              >
+                {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map((bg) => (
+                  <option key={bg} value={bg}>
+                    {bg}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 2: Academic Enrollment & Class Placement in 2-Column Grid */}
+        <div className="form-card-section">
+          <div className="form-card-header">
+            <div className="form-card-header-left">
+              <GraduationCap size={18} color="#06b6d4" />
+              <div>
+                <div className="form-card-title">Academic Enrollment & Placement</div>
+                <div className="form-card-desc">Institutional identification number, roll, class, and section</div>
+              </div>
+            </div>
           </div>
 
-          <div className="form-row">
+          <div className="form-grid-2">
             <div className="form-group">
-              <label className="form-label">Admission Number *</label>
+              <label className="form-label">Admission Number (Unique) *</label>
               <input
                 type="text"
                 className="form-control"
@@ -190,6 +254,7 @@ export const AddStudent = () => {
                 required
               />
             </div>
+
             <div className="form-group">
               <label className="form-label">Roll Number</label>
               <input
@@ -200,9 +265,7 @@ export const AddStudent = () => {
                 onChange={(e) => setFormData({ ...formData, roll_number: e.target.value })}
               />
             </div>
-          </div>
 
-          <div className="form-row">
             <div className="form-group">
               <label className="form-label">Class *</label>
               <select
@@ -227,6 +290,7 @@ export const AddStudent = () => {
                 ))}
               </select>
             </div>
+
             <div className="form-group">
               <label className="form-label">Section *</label>
               <select
@@ -245,56 +309,50 @@ export const AddStudent = () => {
                   ))}
               </select>
             </div>
-          </div>
 
-          <div className="form-row">
-            <div className="form-group">
-              <label className="form-label">Gender</label>
+            <div className="form-group form-grid-full" style={{ marginBottom: 0 }}>
+              <label className="form-label">Academic Session *</label>
               <select
                 className="form-control"
-                value={formData.gender}
-                onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                value={formData.current_session}
+                onChange={(e) => setFormData({ ...formData, current_session: e.target.value })}
+                required
               >
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-                <option value="Other">Other</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label className="form-label">Date of Birth</label>
-              <input
-                type="date"
-                className="form-control"
-                value={formData.dob}
-                onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Blood Group</label>
-              <select
-                className="form-control"
-                value={formData.blood_group}
-                onChange={(e) => setFormData({ ...formData, blood_group: e.target.value })}
-              >
-                {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map((bg) => (
-                  <option key={bg} value={bg}>
-                    {bg}
+                <option value="">Select Session...</option>
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} {s.is_active ? '(Active Term)' : ''}
                   </option>
                 ))}
               </select>
             </div>
           </div>
+        </div>
 
-          <div className="form-row">
+        {/* Card 3: Guardian & Contact Details in 2-Column Grid */}
+        <div className="form-card-section">
+          <div className="form-card-header">
+            <div className="form-card-header-left">
+              <Phone size={18} color="#10b981" />
+              <div>
+                <div className="form-card-title">Guardian & Contact Information</div>
+                <div className="form-card-desc">Emergency phone contact, parents, and residential address</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="form-grid-2">
             <div className="form-group">
               <label className="form-label">Father / Guardian Name</label>
               <input
                 type="text"
                 className="form-control"
+                placeholder="Guardian name"
                 value={formData.father_name}
                 onChange={(e) => setFormData({ ...formData, father_name: e.target.value })}
               />
             </div>
+
             <div className="form-group">
               <label className="form-label">Emergency Contact Phone</label>
               <input
@@ -305,77 +363,58 @@ export const AddStudent = () => {
                 onChange={(e) => setFormData({ ...formData, emergency_contact: e.target.value })}
               />
             </div>
-          </div>
 
-          <div className="form-group">
-            <label className="form-label">Address</label>
-            <textarea
-              className="form-control"
-              rows={2}
-              value={formData.address}
-              onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-            />
+            <div className="form-group form-grid-full" style={{ marginBottom: 0 }}>
+              <label className="form-label">Residential Address</label>
+              <textarea
+                className="form-control"
+                rows={2}
+                placeholder="Full residential street address..."
+                value={formData.address}
+                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+              />
+            </div>
           </div>
+        </div>
 
-          <div className="form-group">
-            <label className="form-label">Student Photo (Portrait for ID Card)</label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', marginTop: '0.5rem' }}>
-              {photoPreview ? (
-                <img
-                  src={photoPreview}
-                  alt="Student Preview"
-                  style={{
-                    width: '72px',
-                    height: '88px',
-                    objectFit: 'cover',
-                    borderRadius: 'var(--radius-sm)',
-                    border: '2px solid var(--border-color)',
-                  }}
-                />
-              ) : (
-                <div
-                  style={{
-                    width: '72px',
-                    height: '88px',
-                    borderRadius: 'var(--radius-sm)',
-                    background: 'var(--bg-card)',
-                    border: '1px dashed var(--border-color)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--text-muted)',
-                  }}
-                >
-                  <Upload size={20} />
-                  <span style={{ fontSize: '0.65rem', marginTop: '0.25rem' }}>No Photo</span>
-                </div>
-              )}
-              <div style={{ flex: 1 }}>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="form-control"
-                  onChange={handlePhotoChange}
-                />
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
-                  Supported formats: JPG, PNG, WEBP. Max size: 5MB.
-                </div>
+        {/* Card 4: Student Identification Photo */}
+        <div className="form-card-section">
+          <div className="form-card-header">
+            <div className="form-card-header-left">
+              <IdCard size={18} color="#f59e0b" />
+              <div>
+                <div className="form-card-title">Student Identification Photo</div>
+                <div className="form-card-desc">Portrait photo for official PVC ID card printing</div>
               </div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem' }}>
-            <button type="button" className="btn btn-secondary" onClick={() => navigate('/teacher/students')}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Admitting Student...' : 'Admit & Generate ID Card'}
-            </button>
-          </div>
-        </form>
-      </div>
+          <PhotoCaptureInput
+            photoPreview={photoPreview}
+            onPhotoSelected={(file, dataUrl) => {
+              setPhotoFile(file);
+              setPhotoPreview(dataUrl);
+              setError('');
+            }}
+            onPhotoRemoved={() => {
+              setPhotoFile(null);
+              setPhotoPreview(null);
+            }}
+          />
+        </div>
+
+        {/* Form Action Controls */}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary" onClick={() => navigate('/teacher/students')}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? 'Admitting Student...' : 'Admit & Generate ID Card'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 };
+
 export default AddStudent;
