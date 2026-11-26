@@ -6,7 +6,6 @@ import {
   Layers,
   Plus,
   UserCheck,
-  Calendar,
   Edit2,
   Trash2,
   LayoutGrid,
@@ -28,7 +27,6 @@ export const ClassSection = () => {
   // Creation Modals
   const [isClassModalOpen, setIsClassModalOpen] = useState(false);
   const [isSectionModalOpen, setIsSectionModalOpen] = useState(false);
-  const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
 
   // Edit Modals
   const [isEditSectionModalOpen, setIsEditSectionModalOpen] = useState(false);
@@ -48,8 +46,6 @@ export const ClassSection = () => {
   const [sectionClassId, setSectionClassId] = useState('');
   const [sectionName, setSectionName] = useState('');
   const [sectionTeacherId, setSectionTeacherId] = useState('');
-
-  const [sessionName, setSessionName] = useState('');
 
   useEffect(() => {
     fetchData();
@@ -72,19 +68,6 @@ export const ClassSection = () => {
       console.error('Failed to load classes and sections:', err);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleCreateSession = async (e) => {
-    e.preventDefault();
-    if (!sessionName) return;
-    try {
-      await schoolApi.createSession({ name: sessionName, is_active: true });
-      setIsSessionModalOpen(false);
-      setSessionName('');
-      fetchData();
-    } catch (err) {
-      alert('Failed to create academic session: ' + (err.response?.data?.name?.[0] || 'Error'));
     }
   };
 
@@ -195,6 +178,49 @@ export const ClassSection = () => {
     }
   };
 
+  const classSectionRows = React.useMemo(() => {
+    const targetClasses = selectedClassFilter
+      ? classes.filter((c) => String(c.id) === String(selectedClassFilter))
+      : classes;
+
+    const rows = [];
+    targetClasses.forEach((c) => {
+      const classSecs = sections.filter((s) => String(s.class_level) === String(c.id));
+      if (classSecs.length > 0) {
+        classSecs.forEach((sec) => {
+          rows.push({
+            id: `sec-${sec.id}`,
+            class_id: c.id,
+            class_name: c.name,
+            section_id: sec.id,
+            name: sec.name,
+            teacher: sec.teacher,
+            teacher_name: sec.teacher_name,
+            has_section: true,
+            raw_section: sec,
+            raw_class: c,
+          });
+        });
+      } else {
+        // Class with no sections - show it in the table so all classes appear
+        rows.push({
+          id: `class-${c.id}`,
+          class_id: c.id,
+          class_name: c.name,
+          section_id: null,
+          name: null,
+          teacher: null,
+          teacher_name: null,
+          has_section: false,
+          raw_section: null,
+          raw_class: c,
+        });
+      }
+    });
+
+    return rows;
+  }, [classes, sections, selectedClassFilter]);
+
   const columns = [
     {
       header: 'Class',
@@ -202,48 +228,85 @@ export const ClassSection = () => {
     },
     {
       header: 'Section',
-      render: (row) => <span className="badge badge-role">{row.name}</span>,
+      render: (row) =>
+        row.has_section ? (
+          <span className="badge badge-role">{row.name}</span>
+        ) : (
+          <span
+            className="badge"
+            style={{
+              background: 'rgba(234, 179, 8, 0.12)',
+              color: '#f59e0b',
+              border: '1px dashed rgba(234, 179, 8, 0.4)',
+              fontSize: '0.75rem',
+            }}
+          >
+            No Sections
+          </span>
+        ),
     },
     {
       header: 'Assigned Class Teacher',
-      render: (row) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <UserCheck size={16} color={row.teacher_name ? '#10b981' : '#6b7280'} />
-          <span style={{ color: row.teacher_name ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-            {row.teacher_name || 'Unassigned'}
-          </span>
-        </div>
-      ),
+      render: (row) =>
+        row.has_section ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <UserCheck size={16} color={row.teacher_name ? '#10b981' : '#6b7280'} />
+            <span style={{ color: row.teacher_name ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+              {row.teacher_name || 'Unassigned'}
+            </span>
+          </div>
+        ) : (
+          <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>—</span>
+        ),
     },
     {
       header: 'Actions',
-      render: (row) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={() => handleOpenEditSection(row)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-            title="Edit Section & Assigned Teacher"
-          >
-            <Edit2 size={13} /> Edit
-          </button>
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={() => handleDeleteSection(row.id, `${row.class_name} - ${row.name}`)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: '#f43f5e' }}
-            title="Delete Section"
-          >
-            <Trash2 size={13} />
-          </button>
-        </div>
-      ),
+      render: (row) =>
+        row.has_section ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => handleOpenEditSection(row.raw_section)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+              title="Edit Section & Assigned Teacher"
+            >
+              <Edit2 size={13} /> Edit
+            </button>
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => handleDeleteSection(row.section_id, `${row.class_name} - ${row.name}`)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: '#f43f5e' }}
+              title="Delete Section"
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            {row.raw_class && (
+              <>
+                <button
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => handleOpenEditClass(row.raw_class)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                  title="Edit Class"
+                >
+                  <Edit2 size={13} /> Edit
+                </button>
+                <button
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => handleDeleteClass(row.class_id, row.class_name)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: '#f43f5e' }}
+                  title="Delete Class"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </>
+            )}
+          </div>
+        ),
     },
   ];
-
-  const filteredSections = sections.filter((s) => {
-    if (!selectedClassFilter) return true;
-    return String(s.class_level) === String(selectedClassFilter);
-  });
 
   return (
     <div>
@@ -275,9 +338,6 @@ export const ClassSection = () => {
             </button>
           </div>
 
-          <button className="btn btn-secondary" onClick={() => setIsSessionModalOpen(true)}>
-            <Calendar size={16} /> Add Session
-          </button>
           <button className="btn btn-secondary" onClick={() => setIsClassModalOpen(true)}>
             <Plus size={16} /> Add Class
           </button>
@@ -303,31 +363,53 @@ export const ClassSection = () => {
 
       {/* Academic Classes Overview Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
-        {classes.map((c) => (
-          <div key={c.id} className="glass-card" style={{ padding: '1rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div style={{ fontWeight: '700', color: 'var(--text-primary)', fontSize: '1rem' }}>{c.name}</div>
-                <button
-                  type="button"
-                  onClick={() => handleOpenEditClass(c)}
-                  style={{ color: 'var(--text-secondary)', padding: '0.2rem', cursor: 'pointer', background: 'none', border: 'none' }}
-                  title="Edit Class"
-                >
-                  <Edit2 size={14} />
-                </button>
-              </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
-                {c.sections?.length || 0} Sections • {c.student_count || 0} Students
+        {classes.map((c) => {
+          const isSelected = String(selectedClassFilter) === String(c.id);
+          const classSecCount = c.sections?.length || sections.filter((s) => String(s.class_level) === String(c.id)).length;
+          return (
+            <div
+              key={c.id}
+              className="glass-card"
+              onClick={() => setSelectedClassFilter(isSelected ? '' : String(c.id))}
+              style={{
+                padding: '1rem',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                cursor: 'pointer',
+                border: isSelected ? '1.5px solid var(--primary)' : undefined,
+                background: isSelected ? 'rgba(79, 70, 229, 0.08)' : undefined,
+                transition: 'all 0.2s ease',
+              }}
+              title={isSelected ? 'Click to show all classes' : `Click to filter by ${c.name}`}
+            >
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <div style={{ fontWeight: '700', color: 'var(--text-primary)', fontSize: '1rem' }}>{c.name}</div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenEditClass(c);
+                    }}
+                    style={{ color: 'var(--text-secondary)', padding: '0.2rem', cursor: 'pointer', background: 'none', border: 'none' }}
+                    title="Edit Class Name"
+                  >
+                    <Edit2 size={14} />
+                  </button>
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+                  {classSecCount} Sections • {c.student_count || 0} Students
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
-      {/* Filter Bar for Sections */}
+      {/* Filter Bar for Classes & Sections */}
       <div className="glass-card filter-bar" style={{ padding: '0.85rem 1rem', marginBottom: '1.5rem' }}>
-        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: '500' }}>Filter Sections by Class:</span>
+        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: '500' }}>Filter by Class:</span>
         <select
           className="filter-control"
           value={selectedClassFilter}
@@ -348,61 +430,98 @@ export const ClassSection = () => {
         )}
       </div>
 
-      {/* Conditional Rendering: Card Format vs Table Format for Sections */}
+      {/* Conditional Rendering: Card Format vs Table Format */}
       {viewMode === 'card' ? (
         loading ? (
           <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
-            Loading sections...
+            Loading classes & sections...
           </div>
-        ) : filteredSections.length === 0 ? (
+        ) : classSectionRows.length === 0 ? (
           <div className="glass-card" style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
-            No sections found. Add a class and section to get started.
+            No classes or sections found. Add a class to get started.
           </div>
         ) : (
           <div className="items-grid">
-            {filteredSections.map((sec) => (
-              <div key={sec.id} className="entity-card">
+            {classSectionRows.map((row) => (
+              <div key={row.id} className="entity-card">
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
                     <div>
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                        {sec.class_name}
+                        {row.class_name}
                       </div>
                       <h4 style={{ margin: '0.2rem 0 0', fontSize: '1.1rem', fontWeight: '700', color: 'var(--text-primary)' }}>
-                        Section {sec.name}
+                        {row.has_section ? `Section ${row.name}` : 'No Sections'}
                       </h4>
                     </div>
-                    <span className="badge badge-role" style={{ fontSize: '0.75rem' }}>
-                      {sec.class_name} - {sec.name}
-                    </span>
+                    {row.has_section ? (
+                      <span className="badge badge-role" style={{ fontSize: '0.75rem' }}>
+                        {row.class_name} - {row.name}
+                      </span>
+                    ) : (
+                      <span
+                        className="badge"
+                        style={{
+                          background: 'rgba(234, 179, 8, 0.12)',
+                          color: '#f59e0b',
+                          border: '1px dashed rgba(234, 179, 8, 0.4)',
+                          fontSize: '0.75rem',
+                        }}
+                      >
+                        0 Sections
+                      </span>
+                    )}
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 0.75rem', background: 'var(--bg-card-subtle)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', marginBottom: '0.75rem' }}>
-                    <UserCheck size={16} color={sec.teacher_name ? '#10b981' : 'var(--text-muted)'} style={{ flexShrink: 0 }} />
+                    <UserCheck size={16} color={row.teacher_name ? '#10b981' : 'var(--text-muted)'} style={{ flexShrink: 0 }} />
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Class Teacher:</div>
-                      <div style={{ fontSize: '0.85rem', fontWeight: '600', color: sec.teacher_name ? 'var(--text-primary)' : 'var(--text-muted)', wordBreak: 'break-word' }}>
-                        {sec.teacher_name || 'Unassigned'}
+                      <div style={{ fontSize: '0.85rem', fontWeight: '600', color: row.teacher_name ? 'var(--text-primary)' : 'var(--text-muted)', wordBreak: 'break-word' }}>
+                        {row.has_section ? (row.teacher_name || 'Unassigned') : 'No teacher assigned'}
                       </div>
                     </div>
                   </div>
                 </div>
 
                 <div className="entity-card-actions">
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    style={{ flex: 1, justifyContent: 'center' }}
-                    onClick={() => handleOpenEditSection(sec)}
-                  >
-                    <Edit2 size={13} /> Edit
-                  </button>
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    style={{ flex: 1, justifyContent: 'center', color: '#f43f5e' }}
-                    onClick={() => handleDeleteSection(sec.id, `${sec.class_name} - ${sec.name}`)}
-                  >
-                    <Trash2 size={13} /> Delete
-                  </button>
+                  {row.has_section ? (
+                    <>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        style={{ flex: 1, justifyContent: 'center' }}
+                        onClick={() => handleOpenEditSection(row.raw_section)}
+                      >
+                        <Edit2 size={13} /> Edit
+                      </button>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        style={{ flex: 1, justifyContent: 'center', color: '#f43f5e' }}
+                        onClick={() => handleDeleteSection(row.section_id, `${row.class_name} - ${row.name}`)}
+                      >
+                        <Trash2 size={13} /> Delete
+                      </button>
+                    </>
+                  ) : (
+                    row.raw_class && (
+                      <>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          style={{ flex: 1, justifyContent: 'center' }}
+                          onClick={() => handleOpenEditClass(row.raw_class)}
+                        >
+                          <Edit2 size={13} /> Edit
+                        </button>
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          style={{ flex: 1, justifyContent: 'center', color: '#f43f5e' }}
+                          onClick={() => handleDeleteClass(row.class_id, row.class_name)}
+                        >
+                          <Trash2 size={13} /> Delete
+                        </button>
+                      </>
+                    )
+                  )}
                 </div>
               </div>
             ))}
@@ -411,9 +530,9 @@ export const ClassSection = () => {
       ) : (
         <Table
           columns={columns}
-          data={filteredSections}
+          data={classSectionRows}
           loading={loading}
-          emptyMessage="No sections created yet. Add a class and section to get started."
+          emptyMessage="No classes or sections created yet. Add a class to get started."
         />
       )}
 
@@ -625,37 +744,6 @@ export const ClassSection = () => {
             </button>
             <button type="submit" className="btn btn-primary">
               Save Section
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Add Session Modal */}
-      <Modal
-        isOpen={isSessionModalOpen}
-        onClose={() => setIsSessionModalOpen(false)}
-        title="Add Academic Session"
-        maxWidth="420px"
-      >
-        <form onSubmit={handleCreateSession}>
-          <div className="form-group">
-            <label className="form-label">Session Name *</label>
-            <input
-              type="text"
-              className="form-control"
-              placeholder="e.g. 2026-2027"
-              value={sessionName}
-              onChange={(e) => setSessionName(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="modal-footer" style={{ background: 'transparent' }}>
-            <button type="button" className="btn btn-secondary" onClick={() => setIsSessionModalOpen(false)}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary">
-              Save Session
             </button>
           </div>
         </form>

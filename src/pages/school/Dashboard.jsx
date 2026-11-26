@@ -9,7 +9,6 @@ import {
   Layers,
   UserCheck,
   IdCard,
-  Plus,
   Eye,
   CheckCircle,
   LayoutGrid,
@@ -99,11 +98,6 @@ export const SchoolDashboard = () => {
           </h1>
           <p className="page-subtitle">Manage admissions, ID card generation, classes, and teaching staff</p>
         </div>
-        <div>
-          <button className="btn btn-primary" onClick={() => navigate('/school/students?add=true')}>
-            <Plus size={16} /> Enroll Student
-          </button>
-        </div>
       </div>
 
       {/* Stats Cards */}
@@ -180,6 +174,19 @@ export const SchoolDashboard = () => {
             <div className="items-grid">
               {students.slice(0, 6).map((student) => (
                 <div key={student.id} className="entity-card">
+                  {/* ID Card Top Clip Accent */}
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      width: '32px',
+                      height: '3px',
+                      background: 'linear-gradient(90deg, transparent, rgba(79, 70, 229, 0.6), transparent)',
+                      borderRadius: '0 0 3px 3px',
+                    }}
+                  />
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.65rem' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
@@ -187,38 +194,51 @@ export const SchoolDashboard = () => {
                           <img
                             src={student.photo}
                             alt=""
-                            style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--border-color)', flexShrink: 0 }}
+                            style={{
+                              width: '42px',
+                              height: '48px',
+                              borderRadius: '8px',
+                              objectFit: 'cover',
+                              border: '2px solid rgba(79, 70, 229, 0.4)',
+                              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.25)',
+                              flexShrink: 0,
+                            }}
                           />
                         ) : (
                           <div
                             style={{
-                              width: '40px',
-                              height: '40px',
-                              borderRadius: '50%',
-                              background: 'rgba(79, 70, 229, 0.2)',
+                              width: '42px',
+                              height: '48px',
+                              borderRadius: '8px',
+                              background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(6, 182, 212, 0.2))',
+                              border: '1.5px solid rgba(79, 70, 229, 0.3)',
                               color: '#818cf8',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              fontWeight: '700',
-                              fontSize: '1rem',
+                              fontWeight: '800',
+                              fontSize: '1.1rem',
                               flexShrink: 0,
                             }}
                           >
-                            {student.first_name?.[0] || 'S'}
+                            {student.first_name?.[0]?.toUpperCase() || 'S'}
                           </div>
                         )}
                         <div style={{ minWidth: 0 }}>
-                          <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: '600', color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                          <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
                             {student.full_name}
                           </h4>
-                          <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                            Adm: <strong>{student.admission_number}</strong>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                            <span>Adm:</span>
+                            <span style={{ fontFamily: 'monospace', fontSize: '0.7rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 5px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
+                              {student.admission_number}
+                            </span>
                           </div>
                         </div>
                       </div>
                       <span className={`badge badge-${student.id_card_status}`} style={{ textTransform: 'capitalize', flexShrink: 0 }}>
-                        {student.id_card_status}
+                        <span className={`pulse-dot ${student.id_card_status === 'printed' || student.id_card_status === 'delivered' ? 'active' : ''}`} style={{ width: '5px', height: '5px' }} />
+                        <span>{student.id_card_status}</span>
                       </span>
                     </div>
 

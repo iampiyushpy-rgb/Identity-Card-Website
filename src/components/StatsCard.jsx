@@ -1,31 +1,47 @@
 import React from 'react';
 
-export const StatsCard = ({ title, value, icon: Icon, color = '#4f46e5', trend }) => {
+export const StatsCard = ({ title, value, icon: Icon, color = '#4f46e5', trend, onClick, style = {}, className = '' }) => {
+  const isClickable = typeof onClick === 'function';
+
   return (
-    <div className="stat-card" style={{ position: 'relative', overflow: 'hidden' }}>
-      {/* Top micro badge clip accent */}
+    <div
+      className={`stat-card ${isClickable ? 'clickable-stat-card' : ''} ${className}`}
+      onClick={onClick}
+      style={{
+        '--accent-color': color,
+        cursor: isClickable ? 'pointer' : 'default',
+        ...style,
+      }}
+      role={isClickable ? 'button' : undefined}
+      tabIndex={isClickable ? 0 : undefined}
+      onKeyDown={isClickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
+      title={isClickable ? `Click to view ${title}` : undefined}
+    >
+      {/* Top micro badge clip / lanyard slot accent */}
+      <div className="stat-badge-clip" />
+
+      {/* Background ambient accent glow */}
       <div
+        className="stat-card-glow"
         style={{
-          position: 'absolute',
-          top: 0,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          width: '32px',
-          height: '4px',
-          background: 'rgba(255, 255, 255, 0.15)',
-          borderRadius: '0 0 4px 4px',
+          background: `radial-gradient(circle at 90% 10%, ${color}1a 0%, transparent 70%)`,
         }}
       />
 
       <div className="stat-info">
-        <div className="stat-label" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: color }} />
-          {title}
+        <div className="stat-label">
+          <span
+            className="stat-pulse-dot"
+            style={{ background: color, boxShadow: `0 0 8px ${color}88` }}
+          />
+          <span>{title}</span>
         </div>
         <div className="stat-value">{value}</div>
         {trend && (
-          <div style={{ fontSize: '0.75rem', color: 'var(--accent-emerald)', marginTop: '0.4rem', fontWeight: '600' }}>
-            {trend}
+          <div className="stat-trend-pill">
+            <span className="trend-dot" />
+            <span>{trend}</span>
+            {isClickable && <span style={{ marginLeft: '2px', opacity: 0.8 }}>→</span>}
           </div>
         )}
       </div>
@@ -33,15 +49,16 @@ export const StatsCard = ({ title, value, icon: Icon, color = '#4f46e5', trend }
       <div
         className="stat-icon"
         style={{
-          background: `radial-gradient(circle, ${color}33 0%, ${color}11 100%)`,
+          background: `radial-gradient(circle, ${color}28 0%, ${color}0d 100%)`,
           border: `1px solid ${color}44`,
           color: color,
-          boxShadow: `0 4px 12px ${color}22`,
+          boxShadow: `0 6px 16px ${color}20`,
         }}
       >
-        <Icon size={24} />
+        <Icon size={22} />
       </div>
     </div>
   );
 };
+
 export default StatsCard;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { schoolApi } from '../../api/schoolApi';
 import { Table } from '../../components/Table';
-import { RefreshCw, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { RefreshCw, ArrowRight, CheckCircle2, Plus, Sparkles } from 'lucide-react';
 
 export const SessionChange = () => {
   const [sessions, setSessions] = useState([]);
@@ -21,9 +21,32 @@ export const SessionChange = () => {
   const [resultMessage, setResultMessage] = useState('');
   const [loading, setLoading] = useState(true);
 
+  // Quick session creation state
+  const [creatingSession, setCreatingSession] = useState(false);
+  const [isCustomSessionOpen, setIsCustomSessionOpen] = useState(false);
+  const [customSessionName, setCustomSessionName] = useState('');
+
   useEffect(() => {
     fetchMetadata();
   }, []);
+
+  const getNextSessionName = (sessionName) => {
+    if (!sessionName) return '2026-2027';
+    const match = sessionName.match(/^(\d{4})-(\d{4})$/);
+    if (match) {
+      const y1 = parseInt(match[1], 10) + 1;
+      const y2 = parseInt(match[2], 10) + 1;
+      return `${y1}-${y2}`;
+    }
+    const single = sessionName.match(/^(\d{4})$/);
+    if (single) {
+      return `${parseInt(single[1], 10) + 1}`;
+    }
+    return '';
+  };
+
+  const activeSessionObj = sessions.find((s) => s.is_active) || sessions[0];
+  const suggestedNextName = activeSessionObj ? getNextSessionName(activeSessionObj.name) : '2026-2027';
 
   const fetchMetadata = async () => {
     try {
@@ -36,18 +59,85 @@ export const SessionChange = () => {
       ]);
       const sesList = sesRes.data.results || sesRes.data;
       const clsList = clsRes.data.results || clsRes.data;
+      const secList = secRes.data.results || secRes.data;
       setSessions(sesList);
       setClasses(clsList);
-      setSections(secRes.data.results || secRes.data);
+      setSections(secList);
       setAllStudents(stuRes.data.results || stuRes.data);
 
-      const activeSes = sesList.find((s) => s.is_active);
+      const activeSes = sesList.find((s) => s.is_active) || sesList[0];
       if (activeSes) setSourceSession(activeSes.id);
-      if (clsList.length > 0) setSourceClass(clsList[0].id);
+
+      // Auto-select target session: select next session (excluding current/active session)
+      const nextSes = sesList.find((s) => !s.is_active && String(s.id) !== String(activeSes?.id));
+      if (nextSes) {
+        setTargetSession(nextSes.id);
+      } else {
+        setTargetSession('');
+      }
+
+      if (clsList.length > 0) {
+        setSourceClass(clsList[0].id);
+        // Default target class to next class in order if available
+        if (clsList.length > 1) {
+          setTargetClass(clsList[1].id);
+          const defaultSec = secList.find((sec) => String(sec.class_level) === String(clsList[1].id));
+          if (defaultSec) setTargetSection(defaultSec.id);
+        } else {
+          setTargetClass(clsList[0].id);
+          const defaultSec = secList.find((sec) => String(sec.class_level) === String(clsList[0].id));
+          if (defaultSec) setTargetSection(defaultSec.id);
+        }
+      }
     } catch (err) {
       console.error('Failed to load session rollover metadata:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSourceSessionChange = (newSourceSessionId) => {
+    setSourceSession(newSourceSessionId);
+    // If target session is now the same as source session, switch target session
+    if (String(targetSession) === String(newSourceSessionId)) {
+      const nextSes = sessions.find((s) => !s.is_active && String(s.id) !== String(newSourceSessionId));
+      setTargetSession(nextSes ? nextSes.id : '');
+    }
+  };
+
+  const handleSourceClassChange = (newClassId) => {
+    setSourceClass(newClassId);
+    // Auto-advance target class to next grade level if available
+    const currentIdx = classes.findIndex((c) => String(c.id) === String(newClassId));
+    if (currentIdx !== -1 && currentIdx + 1 < classes.length) {
+      const nextClassId = classes[currentIdx + 1].id;
+      setTargetClass(nextClassId);
+      const nextSec = sections.find((sec) => String(sec.class_level) === String(nextClassId));
+      if (nextSec) setTargetSection(nextSec.id);
+      else setTargetSection('');
+    }
+  };
+
+  const handleCreateSession = async (nameToCreate) => {
+    if (!nameToCreate || !nameToCreate.trim()) {
+      alert('Please enter a valid session name (e.g. 2026-2027)');
+      return;
+    }
+    setCreatingSession(true);
+    try {
+      const res = await schoolApi.createSession({
+        name: nameToCreate.trim(),
+        is_active: false,
+      });
+      const newSession = res.data;
+      setSessions((prev) => [newSession, ...prev]);
+      setTargetSession(newSession.id);
+      setIsCustomSessionOpen(false);
+      setCustomSessionName('');
+    } catch (err) {
+      alert('Failed to create session: ' + (err.response?.data?.detail || err.message));
+    } finally {
+      setCreatingSession(false);
     }
   };
 
@@ -175,7 +265,7 @@ export const SessionChange = () => {
               <select
                 className="form-control"
                 value={sourceSession}
-                onChange={(e) => setSourceSession(e.target.value)}
+                onChange={(e) => handleSourceSessionChange(e.target.value)}
               >
                 {sessions.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -189,7 +279,7 @@ export const SessionChange = () => {
               <select
                 className="form-control"
                 value={sourceClass}
-                onChange={(e) => setSourceClass(e.target.value)}
+                onChange={(e) => handleSourceClassChange(e.target.value)}
               >
                 {classes.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -203,32 +293,129 @@ export const SessionChange = () => {
 
         {/* Target Destination */}
         <div className="glass-card" style={{ border: '1px solid rgba(99, 102, 241, 0.3)' }}>
-          <h3 style={{ fontSize: '1.05rem', fontWeight: '700', color: '#818cf8', marginBottom: '1rem' }}>
-            2. Choose Target Destination
-          </h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+            <h3 style={{ fontSize: '1.05rem', fontWeight: '700', color: '#818cf8', margin: 0 }}>
+              2. Choose Target Destination
+            </h3>
+            {!isCustomSessionOpen && (
+              <button
+                type="button"
+                onClick={() => setIsCustomSessionOpen(true)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--primary)',
+                  fontSize: '0.78rem',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.25rem',
+                  padding: 0,
+                }}
+              >
+                <Plus size={13} /> Add Custom Session
+              </button>
+            )}
+          </div>
+
           <div className="form-grid-2">
             <div className="form-group">
               <label className="form-label">Target Session *</label>
               <select
                 className="form-control"
                 value={targetSession}
-                onChange={(e) => setTargetSession(e.target.value)}
+                onChange={(e) => {
+                  if (e.target.value === '__CREATE_NEXT__') {
+                    handleCreateSession(suggestedNextName);
+                  } else {
+                    setTargetSession(e.target.value);
+                  }
+                }}
                 required
               >
-                <option value="">Select Target...</option>
-                {sessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
+                <option value="">Select Target Session...</option>
+                {sessions
+                  .filter((s) => !s.is_active && String(s.id) !== String(sourceSession))
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                {suggestedNextName && !sessions.some((s) => s.name === suggestedNextName && !s.is_active) && (
+                  <option value="__CREATE_NEXT__" style={{ color: '#4f46e5', fontWeight: 'bold' }}>
+                    + Create & Select Next Session ({suggestedNextName})
                   </option>
-                ))}
+                )}
               </select>
+
+              {/* Quick helper button if next session is not yet registered */}
+              {suggestedNextName && !sessions.some((s) => s.name === suggestedNextName && !s.is_active) && !isCustomSessionOpen && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{
+                    marginTop: '0.45rem',
+                    fontSize: '0.78rem',
+                    color: '#4f46e5',
+                    borderColor: 'rgba(79, 70, 229, 0.4)',
+                    background: 'rgba(79, 70, 229, 0.08)',
+                    padding: '0.3rem 0.6rem',
+                    width: '100%',
+                    justifyContent: 'center',
+                  }}
+                  onClick={() => handleCreateSession(suggestedNextName)}
+                  disabled={creatingSession}
+                >
+                  <Sparkles size={13} /> {creatingSession ? 'Adding...' : `Add Next Session (${suggestedNextName})`}
+                </button>
+              )}
+
+              {/* Custom Session Input form */}
+              {isCustomSessionOpen && (
+                <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.5rem' }}>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="e.g. 2026-2027"
+                    value={customSessionName}
+                    onChange={(e) => setCustomSessionName(e.target.value)}
+                    style={{ fontSize: '0.85rem', padding: '0.35rem 0.6rem' }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => handleCreateSession(customSessionName)}
+                    disabled={creatingSession || !customSessionName.trim()}
+                  >
+                    {creatingSession ? 'Saving...' : 'Save'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      setIsCustomSessionOpen(false);
+                      setCustomSessionName('');
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
             </div>
+
             <div className="form-group">
               <label className="form-label">Target Class *</label>
               <select
                 className="form-control"
                 value={targetClass}
-                onChange={(e) => setTargetClass(e.target.value)}
+                onChange={(e) => {
+                  const newTargetClass = e.target.value;
+                  setTargetClass(newTargetClass);
+                  const firstSec = sections.find((sec) => String(sec.class_level) === String(newTargetClass));
+                  if (firstSec) setTargetSection(firstSec.id);
+                  else setTargetSection('');
+                }}
                 required
               >
                 <option value="">Select Class...</option>

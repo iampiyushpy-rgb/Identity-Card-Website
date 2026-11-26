@@ -22,14 +22,17 @@ export const schoolApi = {
   createTeacher: (data) => axiosInstance.post('/teachers/', data),
   updateTeacher: (id, data) => axiosInstance.patch(`/teachers/${id}/`, data),
   deleteTeacher: (id) => axiosInstance.delete(`/teachers/${id}/`),
-  resetTeacherPassword: (id, new_password) =>
-    axiosInstance.post(`/teachers/${id}/reset_password/`, { new_password }),
+  resetTeacherPassword: (id, data) =>
+    axiosInstance.post(
+      `/teachers/${id}/reset_password/`,
+      typeof data === 'string' ? { new_password: data } : data
+    ),
 
   // Students
-  getStudents: (params) => axiosInstance.get('/students/', { params }),
+  getStudents: (params = {}) => axiosInstance.get('/students/', {
+    params: params?.page ? params : { no_page: 'true', ...(params || {}) },
+  }),
   getStudent: (id) => axiosInstance.get(`/students/${id}/`),
-  createStudent: (formData) => axiosInstance.post('/students/', formData),
-  updateStudent: (id, formData) => axiosInstance.patch(`/students/${id}/`, formData),
   deleteStudent: (id) => axiosInstance.delete(`/students/${id}/`),
   changeSession: (payload) => axiosInstance.post('/students/change_session/', payload),
   bulkStatusUpdate: (payload) => axiosInstance.post('/students/bulk_status_update/', payload),

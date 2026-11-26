@@ -17,6 +17,8 @@ import {
   Briefcase,
   User,
   ShieldCheck,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 export const TeacherProfiles = () => {
@@ -50,10 +52,14 @@ export const TeacherProfiles = () => {
   const [editFormError, setEditFormError] = useState('');
   const [updating, setUpdating] = useState(false);
 
-  // Password Reset Modal
+  // Credentials (Username & Password) Modal
   const [resetTeacher, setResetTeacher] = useState(null);
-  const [newPassword, setNewPassword] = useState('');
+  const [credForm, setCredForm] = useState({ username: '', new_password: '' });
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [resetError, setResetError] = useState('');
+  const [resetSubmitting, setResetSubmitting] = useState(false);
   const [resetMessage, setResetMessage] = useState('');
+  const [updatedUsername, setUpdatedUsername] = useState('');
 
   useEffect(() => {
     fetchTeachers();
@@ -141,15 +147,66 @@ export const TeacherProfiles = () => {
     }
   };
 
+  const handleOpenCredentialsModal = (teacher) => {
+    setResetTeacher(teacher);
+    setCredForm({
+      username: teacher.username || '',
+      new_password: teacher.raw_password || '',
+    });
+    setShowResetPassword(false);
+    setResetError('');
+    setResetMessage('');
+    setUpdatedUsername('');
+  };
+
   const handleResetPassword = async (e) => {
     e.preventDefault();
-    if (!resetTeacher || !newPassword) return;
+    if (!resetTeacher) return;
+
+    const trimmedUsername = credForm.username.trim();
+    const trimmedPassword = credForm.new_password.trim();
+
+    if (!trimmedUsername) {
+      setResetError('Username is required.');
+      return;
+    }
+    if (/\s/.test(trimmedUsername)) {
+      setResetError('Username cannot contain spaces.');
+      return;
+    }
+    if (trimmedPassword && trimmedPassword.length < 6) {
+      setResetError('Password must be at least 6 characters.');
+      return;
+    }
+
+    const usernameChanged = trimmedUsername !== (resetTeacher.username || '');
+    if (!usernameChanged && !trimmedPassword) {
+      setResetError('Enter a new username or password to update.');
+      return;
+    }
+
+    setResetError('');
+    setResetSubmitting(true);
     try {
-      const res = await schoolApi.resetTeacherPassword(resetTeacher.id, newPassword);
-      setResetMessage(res.data.message);
-      setNewPassword('');
+      const payload = { username: trimmedUsername };
+      if (trimmedPassword) {
+        payload.new_password = trimmedPassword;
+      }
+      const res = await schoolApi.resetTeacherPassword(resetTeacher.id, payload);
+      setUpdatedUsername(res.data.username || trimmedUsername);
+      setResetMessage(res.data.message || 'Login credentials updated successfully.');
+      fetchTeachers();
     } catch (err) {
-      alert('Password reset failed.');
+      const errData = err.response?.data || {};
+      const msg =
+        errData.username?.[0] ||
+        errData.new_password?.[0] ||
+        errData.detail ||
+        errData.error ||
+        'Failed to update login credentials.';
+      setResetError(Array.isArray(msg) ? msg.join(' ') : String(msg));
+    } finally {
+      setResetSubmitting(false);
     }
   };
 
@@ -224,12 +281,8 @@ export const TeacherProfiles = () => {
           </button>
           <button
             className="btn btn-secondary btn-sm"
-            onClick={() => {
-              setResetTeacher(row);
-              setResetMessage('');
-              setNewPassword('');
-            }}
-            title="Reset Password"
+            onClick={() => handleOpenCredentialsModal(row)}
+            title="Set Username & Password"
           >
             <KeyRound size={14} /> Password
           </button>
@@ -305,38 +358,55 @@ export const TeacherProfiles = () => {
           <div className="items-grid">
             {filteredTeachers.map((teacher) => (
               <div key={teacher.id} className="entity-card">
+                {/* ID Card Top Clip Accent */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    width: '34px',
+                    height: '3px',
+                    background: 'linear-gradient(90deg, transparent, rgba(6, 182, 212, 0.6), transparent)',
+                    borderRadius: '0 0 3px 3px',
+                  }}
+                />
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                       <div
                         style={{
-                          width: '44px',
-                          height: '44px',
-                          borderRadius: '50%',
-                          background: 'rgba(79, 70, 229, 0.15)',
-                          color: '#818cf8',
+                          width: '46px',
+                          height: '52px',
+                          borderRadius: '8px',
+                          background: 'linear-gradient(135deg, rgba(6, 182, 212, 0.25), rgba(79, 70, 229, 0.2))',
+                          color: '#06b6d4',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          fontWeight: '700',
-                          fontSize: '1.1rem',
+                          fontWeight: '800',
+                          fontSize: '1.2rem',
                           flexShrink: 0,
-                          border: '2px solid rgba(79, 70, 229, 0.3)',
+                          border: '1.5px solid rgba(6, 182, 212, 0.35)',
+                          boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)',
                         }}
                       >
-                        {teacher.first_name?.[0] || 'T'}
+                        {teacher.first_name?.[0]?.toUpperCase() || 'T'}
                       </div>
                       <div style={{ minWidth: 0 }}>
-                        <h4 style={{ margin: 0, fontSize: '0.98rem', fontWeight: '600', color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                        <h4 style={{ margin: 0, fontSize: '0.98rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
                           {teacher.first_name} {teacher.last_name}
                         </h4>
-                        <div style={{ fontSize: '0.75rem', color: '#06b6d4', marginTop: '2px' }}>
-                          @{teacher.username}
+                        <div style={{ fontSize: '0.75rem', color: '#06b6d4', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          <span style={{ fontFamily: 'monospace', fontSize: '0.72rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 6px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
+                            @{teacher.username}
+                          </span>
                         </div>
                       </div>
                     </div>
-                    <span className="badge badge-role" style={{ flexShrink: 0 }}>
-                      Faculty
+                    <span className="badge badge-role" style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <span className="pulse-dot active" style={{ width: '5px', height: '5px', background: '#06b6d4', boxShadow: '0 0 6px #06b6d4' }} />
+                      <span>Faculty</span>
                     </span>
                   </div>
 
@@ -382,11 +452,7 @@ export const TeacherProfiles = () => {
                   <button
                     className="btn btn-secondary btn-sm"
                     style={{ flex: 1, justifyContent: 'center' }}
-                    onClick={() => {
-                      setResetTeacher(teacher);
-                      setResetMessage('');
-                      setNewPassword('');
-                    }}
+                    onClick={() => handleOpenCredentialsModal(teacher)}
                   >
                     <KeyRound size={13} /> Password
                   </button>
@@ -557,11 +623,6 @@ export const TeacherProfiles = () => {
         )}
 
         <form onSubmit={handleUpdateTeacher}>
-          <div style={{ marginBottom: '1rem', padding: '0.5rem 0.75rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)', fontSize: '0.85rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ color: 'var(--text-muted)' }}>Linked Username:</span>
-            <code style={{ color: '#06b6d4', fontWeight: '700' }}>@{editingTeacher?.username}</code>
-          </div>
-
           <div className="form-card-section" style={{ marginBottom: '1rem' }}>
             <div className="form-card-header">
               <div className="form-card-header-left">
@@ -642,42 +703,121 @@ export const TeacherProfiles = () => {
         </form>
       </Modal>
 
-      {/* Password Reset Modal */}
+      {/* Teacher Login Credentials (Username & Password) Modal */}
       <Modal
         isOpen={!!resetTeacher}
         onClose={() => setResetTeacher(null)}
-        title={`Reset Password for ${resetTeacher?.first_name} ${resetTeacher?.last_name || ''}`}
+        title={`Login Credentials - ${resetTeacher?.first_name || ''} ${resetTeacher?.last_name || ''}`}
         maxWidth="460px"
       >
         {resetMessage ? (
-          <div style={{ padding: '1rem', background: 'rgba(16, 185, 129, 0.15)', borderRadius: 'var(--radius-md)', color: '#34d399', display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <CheckCircle2 size={18} />
-            <div>
-              <div style={{ fontWeight: '600' }}>Password Updated!</div>
-              <div style={{ fontSize: '0.85rem' }}>{resetMessage}</div>
+          <div>
+            <div style={{ padding: '1rem', background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: 'var(--radius-md)', color: '#34d399', display: 'flex', alignItems: 'flex-start', gap: '0.6rem' }}>
+              <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+              <div>
+                <div style={{ fontWeight: '600' }}>Credentials Updated!</div>
+                <div style={{ fontSize: '0.85rem', marginTop: '0.2rem' }}>{resetMessage}</div>
+                {updatedUsername && (
+                  <div style={{ fontSize: '0.8rem', marginTop: '0.45rem', color: 'var(--text-primary)' }}>
+                    Login Username: <code style={{ color: '#06b6d4', fontWeight: '700' }}>{updatedUsername}</code>
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="modal-footer" style={{ background: 'transparent', marginTop: '1rem' }}>
+              <button type="button" className="btn btn-primary" onClick={() => setResetTeacher(null)}>
+                Done
+              </button>
             </div>
           </div>
         ) : (
           <form onSubmit={handleResetPassword}>
+            {resetError && (
+              <div
+                style={{
+                  background: 'rgba(244, 63, 94, 0.12)',
+                  border: '1px solid rgba(244, 63, 94, 0.3)',
+                  color: '#fb7185',
+                  padding: '0.75rem 1rem',
+                  borderRadius: 'var(--radius-md)',
+                  fontSize: '0.85rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.6rem',
+                  marginBottom: '1rem',
+                }}
+              >
+                <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                <span>{resetError}</span>
+              </div>
+            )}
+
             <div className="form-group">
-              <label className="form-label">New Password *</label>
+              <label className="form-label">Teacher Username *</label>
               <input
-                type="password"
+                type="text"
                 className="form-control"
-                placeholder="Enter new password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="e.g. teacher_alan"
+                value={credForm.username}
+                onChange={(e) => {
+                  setCredForm({ ...credForm, username: e.target.value });
+                  if (resetError) setResetError('');
+                }}
+                autoComplete="off"
                 required
-                minLength={6}
               />
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+                Set a unique username for this teacher to sign in on the login page.
+              </div>
+            </div>
+
+            <div className="form-group">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                <label className="form-label" style={{ margin: 0 }}>
+                  Set Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowResetPassword((prev) => !prev)}
+                  style={{
+                    fontSize: '0.75rem',
+                    color: '#818cf8',
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.25rem',
+                  }}
+                >
+                  {showResetPassword ? <EyeOff size={13} /> : <Eye size={13} />}
+                  <span>{showResetPassword ? 'Hide' : 'Show'}</span>
+                </button>
+              </div>
+              <input
+                type={showResetPassword ? 'text' : 'password'}
+                className="form-control"
+                placeholder={resetTeacher?.raw_password ? 'Enter password' : 'Leave blank to keep current password'}
+                value={credForm.new_password}
+                onChange={(e) => {
+                  setCredForm({ ...credForm, new_password: e.target.value });
+                  if (resetError) setResetError('');
+                }}
+                autoComplete="new-password"
+              />
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+                {resetTeacher?.raw_password
+                  ? 'Current password is pre-filled. Edit to change (min 6 characters).'
+                  : 'Leave blank to keep existing password, or enter at least 6 characters.'}
+              </div>
             </div>
 
             <div className="modal-footer" style={{ background: 'transparent' }}>
               <button type="button" className="btn btn-secondary" onClick={() => setResetTeacher(null)}>
                 Cancel
               </button>
-              <button type="submit" className="btn btn-primary">
-                Update Password
+              <button type="submit" className="btn btn-primary" disabled={resetSubmitting}>
+                {resetSubmitting ? 'Saving...' : 'Save Credentials'}
               </button>
             </div>
           </form>

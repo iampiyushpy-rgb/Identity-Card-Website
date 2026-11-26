@@ -15,6 +15,8 @@ export const PhotoCaptureInput = ({
   photoPreview,
   onPhotoSelected,
   onPhotoRemoved,
+  photoNumber,
+  onPhotoNumberChange,
   error = '',
 }) => {
   const [activeTab, setActiveTab] = useState('choose'); // 'choose' or 'click'
@@ -305,6 +307,19 @@ export const PhotoCaptureInput = ({
 
   return (
     <div className="photo-capture-wrapper">
+      {typeof onPhotoNumberChange === 'function' && (
+        <div className="form-group" style={{ marginBottom: '0.9rem' }}>
+          <label className="form-label">Photo No.</label>
+          <input
+            type="text"
+            className="form-control"
+            placeholder="e.g. PH-101"
+            value={photoNumber || ''}
+            onChange={(e) => onPhotoNumberChange(e.target.value)}
+          />
+        </div>
+      )}
+
       {/* Photo Tabs: Choose Photo vs Click Photo */}
       <div className="photo-tabs-bar">
         <button

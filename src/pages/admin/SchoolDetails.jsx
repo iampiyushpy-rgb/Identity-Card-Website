@@ -3,6 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/adminApi';
 import { StatsCard } from '../../components/StatsCard';
 import { Modal } from '../../components/Modal';
+import { BulkStudentImportModal } from '../../components/BulkStudentImportModal';
+import { BulkPhotoImportModal } from '../../components/BulkPhotoImportModal';
 import {
   Building2,
   ArrowLeft,
@@ -17,6 +19,9 @@ import {
   User,
   Eye,
   EyeOff,
+  GraduationCap,
+  FileSpreadsheet,
+  Images,
 } from 'lucide-react';
 
 export const SchoolDetails = () => {
@@ -46,6 +51,8 @@ export const SchoolDetails = () => {
   const [contactError, setContactError] = useState('');
 
   // Admin Account Modal State
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isPhotoImportModalOpen, setIsPhotoImportModalOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const [adminForm, setAdminForm] = useState({
     admin_username: '',
@@ -184,6 +191,48 @@ export const SchoolDetails = () => {
             Principal: <strong style={{ color: '#06b6d4' }}>{school.principal_name || 'Not assigned'}</strong> • Status: {school.status?.toUpperCase()}
           </p>
         </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+          <button
+            className="btn btn-secondary"
+            onClick={() => setIsImportModalOpen(true)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              borderColor: 'rgba(79, 70, 229, 0.35)',
+              background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.08) 0%, rgba(6, 182, 212, 0.08) 100%)',
+              color: '#4f46e5',
+              fontWeight: '600',
+            }}
+          >
+            <FileSpreadsheet size={18} />
+            <span>Import Students (Excel)</span>
+          </button>
+          <button
+            className="btn btn-secondary"
+            onClick={() => setIsPhotoImportModalOpen(true)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              borderColor: 'rgba(16, 185, 129, 0.4)',
+              background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(6, 182, 212, 0.08) 100%)',
+              color: '#10b981',
+              fontWeight: '600',
+            }}
+          >
+            <Images size={18} />
+            <span>Import Photos</span>
+          </button>
+          <button
+            className="btn btn-primary"
+            onClick={() => navigate(`/admin/schools/${school.id}/students`)}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}
+          >
+            <GraduationCap size={18} />
+            <span>View Students Roster</span>
+          </button>
+        </div>
       </div>
 
       {/* Stats Summary */}
@@ -193,7 +242,8 @@ export const SchoolDetails = () => {
           value={school.total_students || 0}
           icon={Users}
           color="#06b6d4"
-          trend="Registered in system"
+          trend="Registered in system (Click to view)"
+          onClick={() => navigate(`/admin/schools/${school.id}/students`)}
         />
         <StatsCard
           title="Faculty Teachers"
@@ -208,13 +258,6 @@ export const SchoolDetails = () => {
           icon={CreditCard}
           color="#f59e0b"
           trend="Per printed card"
-        />
-        <StatsCard
-          title="Status"
-          value={school.status?.toUpperCase()}
-          icon={Building2}
-          color={school.status === 'active' ? '#10b981' : '#f43f5e'}
-          trend={school.status === 'active' ? 'Active Institution' : 'Institution Inactive'}
         />
       </div>
 
@@ -620,6 +663,30 @@ export const SchoolDetails = () => {
           </div>
         </form>
       </Modal>
+
+      {/* Bulk Excel Student Import Modal */}
+      <BulkStudentImportModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        school={school}
+        onImportComplete={fetchSchool}
+        onNavigateToStudents={() => {
+          setIsImportModalOpen(false);
+          navigate(`/admin/schools/${school.id}/students`);
+        }}
+      />
+
+      {/* Bulk Student Photo Import Modal (Match Photo No.) */}
+      <BulkPhotoImportModal
+        isOpen={isPhotoImportModalOpen}
+        onClose={() => setIsPhotoImportModalOpen(false)}
+        school={school}
+        onImportComplete={fetchSchool}
+        onNavigateToStudents={() => {
+          setIsPhotoImportModalOpen(false);
+          navigate(`/admin/schools/${school.id}/students`);
+        }}
+      />
     </div>
   );
 };

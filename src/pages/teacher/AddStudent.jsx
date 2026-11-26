@@ -17,11 +17,12 @@ export const AddStudent = () => {
     last_name: '',
     gender: 'Male',
     dob: '',
-    blood_group: 'O+',
+    blood_group: '',
     father_name: '',
     mother_name: '',
     emergency_contact: '',
     address: '',
+    photo_number: '',
     current_session: '',
     current_class: '',
     current_section: '',
@@ -51,12 +52,13 @@ export const AddStudent = () => {
       const safeCls = Array.isArray(clsList) ? clsList : [];
       const safeSec = Array.isArray(secList) ? secList : [];
       const safeSes = Array.isArray(sesList) ? sesList : [];
+      const activeSessions = safeSes.filter((s) => s.is_active);
 
       setClasses(safeCls);
       setSections(safeSec);
-      setSessions(safeSes);
+      setSessions(activeSessions);
 
-      const activeSes = safeSes.find((s) => s.is_active) || safeSes[0];
+      const activeSes = activeSessions[0];
       if (activeSes) setFormData((prev) => ({ ...prev, current_session: activeSes.id }));
       if (safeCls.length > 0) {
         const defaultClassId = safeCls[0].id;
@@ -64,7 +66,7 @@ export const AddStudent = () => {
         setFormData((prev) => ({
           ...prev,
           current_class: defaultClassId,
-          current_section: matchingSec ? matchingSec.id : (safeSec[0]?.id || ''),
+          current_section: matchingSec ? matchingSec.id : '',
         }));
       }
     } catch (err) {
@@ -94,7 +96,15 @@ export const AddStudent = () => {
     setError('');
     setSuccess('');
 
-    if (formData.emergency_contact && formData.emergency_contact.length < 10) {
+    if (!formData.first_name.trim()) {
+      setError('Student first name is required.');
+      return;
+    }
+    if (!formData.current_class) {
+      setError('Please select a class.');
+      return;
+    }
+    if (formData.emergency_contact && formData.emergency_contact.trim().length < 10) {
       setError('Please enter a valid 10-digit emergency contact phone number.');
       return;
     }
@@ -104,7 +114,9 @@ export const AddStudent = () => {
     try {
       const data = new FormData();
       Object.entries(formData).forEach(([key, val]) => {
-        if (val) data.append(key, val);
+        if (val !== '' && val !== null && val !== undefined) {
+          data.append(key, typeof val === 'string' ? val.trim() : val);
+        }
       });
       if (photoFile) data.append('photo', photoFile);
 
@@ -115,10 +127,12 @@ export const AddStudent = () => {
       }, 1500);
     } catch (err) {
       setError(
+        err.response?.data?.first_name?.[0] ||
+        err.response?.data?.current_class?.[0] ||
         err.response?.data?.admission_number?.[0] ||
         err.response?.data?.current_section?.[0] ||
         err.response?.data?.detail ||
-        'Error admitting student. Please verify admission number is unique.'
+        'Error admitting student. Please check your inputs and try again.'
       );
     } finally {
       setSubmitting(false);
@@ -138,7 +152,6 @@ export const AddStudent = () => {
           <h1 className="page-title">
             <UserPlus size={28} color="#4f46e5" /> Enroll Student
           </h1>
-          <p className="page-subtitle">Add a new student admission record with photo and emergency contact</p>
         </div>
       </div>
 
@@ -161,7 +174,6 @@ export const AddStudent = () => {
               <User size={18} color="#4f46e5" />
               <div>
                 <div className="form-card-title">Student Identity Information</div>
-                <div className="form-card-desc">Personal name, demographic profile, and biological details</div>
               </div>
             </div>
           </div>
@@ -204,7 +216,7 @@ export const AddStudent = () => {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Date of Birth</label>
+              <label className="form-label">D.O.B</label>
               <input
                 type="date"
                 className="form-control"
@@ -220,6 +232,7 @@ export const AddStudent = () => {
                 value={formData.blood_group}
                 onChange={(e) => setFormData({ ...formData, blood_group: e.target.value })}
               >
+                <option value="">Select Blood Group...</option>
                 {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map((bg) => (
                   <option key={bg} value={bg}>
                     {bg}
@@ -236,27 +249,25 @@ export const AddStudent = () => {
             <div className="form-card-header-left">
               <GraduationCap size={18} color="#06b6d4" />
               <div>
-                <div className="form-card-title">Academic Enrollment & Placement</div>
-                <div className="form-card-desc">Institutional identification number, roll, class, and section</div>
+                <div className="form-card-title">Academic Enrollment</div>
               </div>
             </div>
           </div>
 
           <div className="form-grid-2">
             <div className="form-group">
-              <label className="form-label">Admission Number (Unique) *</label>
+              <label className="form-label">Admission Number (Unique)</label>
               <input
                 type="text"
                 className="form-control"
                 placeholder="e.g. ADM-2025-501"
                 value={formData.admission_number}
                 onChange={(e) => setFormData({ ...formData, admission_number: e.target.value })}
-                required
               />
             </div>
 
             <div className="form-group">
-              <label className="form-label">Roll Number</label>
+              <label className="form-label">Roll No.</label>
               <input
                 type="text"
                 className="form-control"
@@ -292,12 +303,11 @@ export const AddStudent = () => {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Section *</label>
+              <label className="form-label">Section</label>
               <select
                 className="form-control"
                 value={formData.current_section}
                 onChange={(e) => setFormData({ ...formData, current_section: e.target.value })}
-                required
               >
                 <option value="">Select Section...</option>
                 {sections
@@ -311,19 +321,21 @@ export const AddStudent = () => {
             </div>
 
             <div className="form-group form-grid-full" style={{ marginBottom: 0 }}>
-              <label className="form-label">Academic Session *</label>
+              <label className="form-label">Academic Session</label>
               <select
                 className="form-control"
                 value={formData.current_session}
                 onChange={(e) => setFormData({ ...formData, current_session: e.target.value })}
-                required
               >
-                <option value="">Select Session...</option>
-                {sessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} {s.is_active ? '(Active Term)' : ''}
-                  </option>
-                ))}
+                {sessions.length > 0 ? (
+                  sessions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} (Active Term)
+                    </option>
+                  ))
+                ) : (
+                  <option value="">No active session</option>
+                )}
               </select>
             </div>
           </div>
@@ -336,14 +348,13 @@ export const AddStudent = () => {
               <Phone size={18} color="#10b981" />
               <div>
                 <div className="form-card-title">Guardian & Contact Information</div>
-                <div className="form-card-desc">Emergency phone contact, parents, and residential address</div>
               </div>
             </div>
           </div>
 
           <div className="form-grid-2">
             <div className="form-group">
-              <label className="form-label">Father / Guardian Name</label>
+              <label className="form-label">F Name</label>
               <input
                 type="text"
                 className="form-control"
@@ -354,7 +365,7 @@ export const AddStudent = () => {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Emergency Contact Phone</label>
+              <label className="form-label">Mob No.</label>
               <input
                 type="text"
                 className="form-control"
@@ -383,14 +394,15 @@ export const AddStudent = () => {
             <div className="form-card-header-left">
               <IdCard size={18} color="#f59e0b" />
               <div>
-                <div className="form-card-title">Student Identification Photo</div>
-                <div className="form-card-desc">Portrait photo for official PVC ID card printing</div>
+                <div className="form-card-title">Student Photo</div>
               </div>
             </div>
           </div>
 
           <PhotoCaptureInput
             photoPreview={photoPreview}
+            photoNumber={formData.photo_number}
+            onPhotoNumberChange={(val) => setFormData({ ...formData, photo_number: val })}
             onPhotoSelected={(file, dataUrl) => {
               setPhotoFile(file);
               setPhotoPreview(dataUrl);

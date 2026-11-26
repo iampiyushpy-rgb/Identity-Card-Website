@@ -145,37 +145,52 @@ export const AdminDashboard = () => {
             <div className="items-grid">
               {(stats.recent_schools || []).map((school) => (
                 <div key={school.id} className="entity-card">
+                  {/* ID Card Top Clip Accent */}
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      width: '32px',
+                      height: '3px',
+                      background: 'linear-gradient(90deg, transparent, rgba(79, 70, 229, 0.6), transparent)',
+                      borderRadius: '0 0 3px 3px',
+                    }}
+                  />
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.65rem' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
                         <div
                           style={{
-                            width: '40px',
-                            height: '40px',
-                            borderRadius: 'var(--radius-md)',
-                            background: 'rgba(79, 70, 229, 0.15)',
+                            width: '42px',
+                            height: '48px',
+                            borderRadius: '8px',
+                            background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(6, 182, 212, 0.2))',
                             color: '#818cf8',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             flexShrink: 0,
-                            border: '1px solid rgba(79, 70, 229, 0.3)',
+                            border: '1.5px solid rgba(79, 70, 229, 0.35)',
+                            boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)',
                           }}
                         >
-                          <Building2 size={20} />
+                          <Building2 size={22} />
                         </div>
                         <div style={{ minWidth: 0 }}>
-                          <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '600', color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                          <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
                             {school.name}
                           </h4>
-                          <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}>
-                            <MapPin size={10} />
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '3px', marginTop: '3px' }}>
+                            <MapPin size={10} style={{ color: '#06b6d4' }} />
                             <span>{school.city ? `${school.city}, ${school.state || ''}` : 'Location unlisted'}</span>
                           </div>
                         </div>
                       </div>
-                      <span className={`badge badge-${school.status}`} style={{ textTransform: 'capitalize', flexShrink: 0 }}>
-                        {school.status}
+                      <span className={`badge badge-${school.status}`} style={{ textTransform: 'capitalize', flexShrink: 0, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <span className={`pulse-dot ${school.status === 'active' ? 'active' : ''}`} style={{ width: '5px', height: '5px' }} />
+                        <span>{school.status}</span>
                       </span>
                     </div>
 

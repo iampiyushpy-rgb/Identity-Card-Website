@@ -12,6 +12,36 @@ export const Layout = () => {
     setMobileOpen(false);
   }, [location.pathname]);
 
+  // Close mobile drawer on Escape or when resizing to desktop
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+
+    const prevOverflow = document.body.style.overflow;
+    if (window.innerWidth <= 1024) {
+      document.body.style.overflow = 'hidden';
+    }
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setMobileOpen(false);
+      }
+    };
+
+    const handleResize = () => {
+      if (window.innerWidth > 1024) {
+        setMobileOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [mobileOpen]);
+
   const toggleSidebar = () => setMobileOpen((prev) => !prev);
   const closeSidebar = () => setMobileOpen(false);
 
@@ -29,7 +59,7 @@ export const Layout = () => {
       <Sidebar isOpen={mobileOpen} onClose={closeSidebar} />
 
       <div className="main-content">
-        <Navbar onToggleMenu={toggleSidebar} />
+        <Navbar onToggleMenu={toggleSidebar} isMenuOpen={mobileOpen} />
         <main className="page-wrapper">
           <Outlet />
         </main>

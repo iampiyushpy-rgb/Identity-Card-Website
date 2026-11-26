@@ -136,9 +136,15 @@ export const SchoolsList = () => {
       header: 'Students & Teachers',
       render: (row) => (
         <div>
-          <span style={{ fontWeight: '700', color: 'var(--text-primary)' }}>{row.total_students || 0}</span> students
+          <span
+            onClick={() => navigate(`/admin/schools/${row.id}/students`)}
+            style={{ fontWeight: '700', color: '#06b6d4', cursor: 'pointer', textDecoration: 'underline' }}
+            title="Click to view class-wise student roster & ID card status"
+          >
+            {row.total_students || 0} students →
+          </span>
           <span style={{ color: 'var(--text-muted)' }}> • </span>
-          <span style={{ fontWeight: '700', color: 'var(--text-primary)' }}>{row.total_teachers || 0}</span> teachers
+          <span style={{ fontWeight: '600', color: 'var(--text-secondary)' }}>{row.total_teachers || 0} teachers</span>
         </div>
       ),
     },
@@ -162,12 +168,21 @@ export const SchoolsList = () => {
     {
       header: 'Actions',
       render: (row) => (
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', gap: '0.4rem' }}>
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={() => navigate(`/admin/schools/${row.id}/students`)}
+            title="View Class-Wise Students Roster & Card Status"
+            style={{ color: '#4f46e5', borderColor: 'rgba(79, 70, 229, 0.35)', padding: '0.35rem 0.6rem' }}
+          >
+            <GraduationCap size={14} /> Students
+          </button>
           <button
             className="btn btn-secondary btn-sm"
             onClick={() => navigate(`/admin/schools/${row.id}`)}
+            style={{ padding: '0.35rem 0.6rem' }}
           >
-            Details <ArrowUpRight size={14} />
+            Details <ArrowUpRight size={13} />
           </button>
         </div>
       ),
@@ -241,31 +256,45 @@ export const SchoolsList = () => {
           <div className="items-grid">
             {filteredSchools.map((school) => (
               <div key={school.id} className="entity-card">
+                {/* ID Card Top Clip Accent */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    width: '34px',
+                    height: '3px',
+                    background: 'linear-gradient(90deg, transparent, rgba(79, 70, 229, 0.6), transparent)',
+                    borderRadius: '0 0 3px 3px',
+                  }}
+                />
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                       <div
                         style={{
-                          width: '44px',
-                          height: '44px',
-                          borderRadius: 'var(--radius-md)',
-                          background: 'rgba(79, 70, 229, 0.15)',
+                          width: '46px',
+                          height: '52px',
+                          borderRadius: '8px',
+                          background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(6, 182, 212, 0.2))',
                           color: '#818cf8',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           flexShrink: 0,
-                          border: '2px solid rgba(79, 70, 229, 0.3)',
+                          border: '1.5px solid rgba(79, 70, 229, 0.35)',
+                          boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)',
                         }}
                       >
-                        <Building2 size={22} />
+                        <Building2 size={24} />
                       </div>
                       <div style={{ minWidth: 0 }}>
-                        <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: '600', color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                        <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
                           {school.name}
                         </h4>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                          <MapPin size={11} style={{ flexShrink: 0 }} />
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '3px' }}>
+                          <MapPin size={11} style={{ flexShrink: 0, color: '#06b6d4' }} />
                           <span>{school.city ? `${school.city}, ${school.state || ''}` : 'Location unlisted'}</span>
                         </div>
                       </div>
@@ -305,12 +334,32 @@ export const SchoolsList = () => {
                       </div>
                     )}
 
-                    <div style={{ display: 'flex', gap: '1rem', marginTop: '0.4rem', padding: '0.5rem 0.75rem', background: 'var(--bg-card-subtle)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.78rem' }}>
+                    <div style={{ display: 'flex', gap: '0.65rem', marginTop: '0.45rem', flexWrap: 'wrap' }}>
+                      <div
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/admin/schools/${school.id}/students`);
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.4rem',
+                          fontSize: '0.78rem',
+                          cursor: 'pointer',
+                          padding: '0.35rem 0.65rem',
+                          borderRadius: 'var(--radius-sm)',
+                          background: 'rgba(79, 70, 229, 0.12)',
+                          border: '1px solid rgba(79, 70, 229, 0.3)',
+                          transition: 'all 0.2s ease',
+                        }}
+                        className="school-students-click-pill"
+                        title="Click to view class-wise student roster & card status"
+                      >
                         <GraduationCap size={15} color="#4f46e5" />
-                        <span><strong>{school.total_students || 0}</strong> Students</span>
+                        <span><strong style={{ color: 'var(--text-primary)' }}>{school.total_students || 0}</strong> Students <span style={{ color: '#06b6d4' }}>→</span></span>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.78rem' }}>
+
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.78rem', padding: '0.35rem 0.65rem', background: 'var(--bg-card-subtle)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
                         <Users size={15} color="#06b6d4" />
                         <span><strong>{school.total_teachers || 0}</strong> Teachers</span>
                       </div>
@@ -318,13 +367,21 @@ export const SchoolsList = () => {
                   </div>
                 </div>
 
-                <div className="entity-card-actions">
+                <div className="entity-card-actions" style={{ display: 'flex', gap: '0.45rem' }}>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    style={{ flex: 1, justifyContent: 'center', fontSize: '0.78rem' }}
+                    onClick={() => navigate(`/admin/schools/${school.id}/students`)}
+                    title="View Class-Wise Students Roster & Card Status"
+                  >
+                    <GraduationCap size={14} /> Students Roster
+                  </button>
                   <button
                     className="btn btn-secondary btn-sm"
-                    style={{ width: '100%', justifyContent: 'center' }}
+                    style={{ flex: 1, justifyContent: 'center', fontSize: '0.78rem' }}
                     onClick={() => navigate(`/admin/schools/${school.id}`)}
                   >
-                    View School Details <ArrowUpRight size={14} />
+                    Details <ArrowUpRight size={13} />
                   </button>
                 </div>
               </div>

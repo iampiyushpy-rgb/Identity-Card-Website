@@ -6,6 +6,7 @@ import { Students } from '../pages/school/Students';
 import { SessionChange } from '../pages/school/SessionChange';
 import { TeacherProfiles } from '../pages/school/TeacherProfiles';
 import { SchoolPaymentHistory } from '../pages/school/PaymentHistory';
+import { SchoolTemplateSettings } from '../pages/common/SchoolTemplateSettings';
 
 export const SchoolRoutes = () => {
   return (
@@ -16,6 +17,7 @@ export const SchoolRoutes = () => {
       <Route path="session-change" element={<SessionChange />} />
       <Route path="teachers" element={<TeacherProfiles />} />
       <Route path="payments" element={<SchoolPaymentHistory />} />
+      <Route path="template" element={<SchoolTemplateSettings />} />
       <Route path="*" element={<Navigate to="/school/dashboard" replace />} />
     </Routes>
   );

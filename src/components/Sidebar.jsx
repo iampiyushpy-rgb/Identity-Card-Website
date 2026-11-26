@@ -10,7 +10,6 @@ import {
   GraduationCap,
   Layers,
   UserCheck,
-  UserPlus,
   RefreshCw,
   IdCard,
   X,
@@ -38,7 +37,6 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
   const teacherLinks = [
     { name: 'Dashboard', path: '/teacher/dashboard', icon: LayoutDashboard },
     { name: 'Students List', path: '/teacher/students', icon: Users },
-    { name: 'Add Student', path: '/teacher/add-student', icon: UserPlus },
   ];
 
   let links = [];
@@ -49,52 +47,31 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
   return (
     <aside
       className={`sidebar-container ${isOpen ? 'sidebar-open' : ''}`}
-      style={{
-        width: 'var(--sidebar-width)',
-        background: 'var(--bg-secondary)',
-        borderRight: '1px solid var(--border-color)',
-        display: 'flex',
-        flexDirection: 'column',
-        position: 'sticky',
-        top: 0,
-        height: '100dvh',
-        zIndex: 40,
-        flexShrink: 0,
-      }}
+      aria-label="Sidebar Navigation"
     >
       {/* Brand Header & Mobile Close */}
-      <div
-        style={{
-          height: 'var(--header-height)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '0 1.25rem',
-          borderBottom: '1px solid var(--border-color)',
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+      <div className="sidebar-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
           <div
             style={{
               width: '36px',
               height: '36px',
               borderRadius: '10px',
-              background: 'linear-gradient(135deg, #4f46e5, #06b6d4)',
+              background: 'linear-gradient(135deg, var(--primary), var(--accent-secondary, #06b6d4))',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               color: '#fff',
-              boxShadow: '0 4px 12px rgba(79, 70, 229, 0.4)',
+              boxShadow: '0 4px 12px rgba(var(--primary-rgb, 79, 70, 229), 0.4)',
               position: 'relative',
               flexShrink: 0,
             }}
           >
             <IdCard size={20} />
           </div>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: '800', fontSize: '1.1rem', letterSpacing: '-0.02em', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              Tech<span style={{ color: '#06b6d4' }}>Ravisha</span>
+              Tech<span style={{ color: 'var(--accent-secondary, #06b6d4)' }}>Ravisha</span>
             </div>
             <div style={{ fontSize: '0.625rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: '700' }}>
               Smart ID Card Suite
@@ -104,6 +81,7 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
 
         {/* Close Button for Mobile Drawer */}
         <button
+          type="button"
           className="sidebar-close-btn"
           onClick={onClose}
           title="Close Navigation"
@@ -114,9 +92,9 @@ export const Sidebar = ({ isOpen = false, onClose }) => {
       </div>
 
       {/* Navigation Links */}
-      <nav style={{ padding: '1.5rem 1rem', flex: 1, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
-        <div style={{ fontSize: '0.75rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', marginBottom: '0.75rem', paddingLeft: '0.75rem' }}>
-          Main Menu
+      <nav className="sidebar-nav">
+        <div style={{ fontSize: '0.72rem', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', marginBottom: '0.75rem', paddingLeft: '0.75rem' }}>
+          Console Navigation
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
           {links.map((link) => {

@@ -1,31 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { schoolApi } from '../../api/schoolApi';
 import { Table } from '../../components/Table';
-import { Modal } from '../../components/Modal';
 import { IDCardPreviewModal } from '../../components/IDCardPreviewModal';
-import { PhotoCaptureInput } from '../../components/PhotoCaptureInput';
+import { Pagination } from '../../components/Pagination';
 import {
   GraduationCap,
-  Plus,
   Eye,
   Trash2,
-  Edit2,
-  CheckCircle,
   Filter,
-  AlertCircle,
   LayoutGrid,
   List,
-  User,
-  Phone,
-  IdCard,
 } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
 
 export const Students = () => {
   const [students, setStudents] = useState([]);
   const [classes, setClasses] = useState([]);
   const [sections, setSections] = useState([]);
-  const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState('card'); // 'card' or 'table'
 
@@ -34,194 +24,32 @@ export const Students = () => {
   const [selectedClass, setSelectedClass] = useState('');
   const [selectedSection, setSelectedSection] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 20;
+  const listTopRef = useRef(null);
 
-  // Modals
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [editStudent, setEditStudent] = useState(null);
+  // Preview Modal
   const [previewStudent, setPreviewStudent] = useState(null);
-  const [selectedStudentIds, setSelectedStudentIds] = useState([]);
-
-  const [searchParams] = useSearchParams();
-
-  // Add Form State
-  const [formData, setFormData] = useState({
-    admission_number: '',
-    roll_number: '',
-    first_name: '',
-    last_name: '',
-    gender: 'Male',
-    dob: '',
-    blood_group: 'O+',
-    father_name: '',
-    mother_name: '',
-    emergency_contact: '',
-    address: '',
-    current_session: '',
-    current_class: '',
-    current_section: '',
-  });
-  const [photoFile, setPhotoFile] = useState(null);
-  const [photoPreview, setPhotoPreview] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState('');
-
-  // Edit Form State
-  const [editFormData, setEditFormData] = useState({
-    admission_number: '',
-    roll_number: '',
-    first_name: '',
-    last_name: '',
-    gender: 'Male',
-    dob: '',
-    blood_group: 'O+',
-    father_name: '',
-    mother_name: '',
-    emergency_contact: '',
-    address: '',
-    current_session: '',
-    current_class: '',
-    current_section: '',
-    id_card_status: 'pending',
-  });
-  const [editPhotoFile, setEditPhotoFile] = useState(null);
-  const [editPhotoPreview, setEditPhotoPreview] = useState(null);
-  const [editSubmitting, setEditSubmitting] = useState(false);
-  const [editFormError, setEditFormError] = useState('');
 
   useEffect(() => {
     fetchInitialData();
-    if (searchParams.get('add') === 'true') {
-      setIsAddModalOpen(true);
-    }
-  }, [searchParams]);
+  }, []);
 
   const fetchInitialData = async () => {
     try {
       setLoading(true);
-      const [stuRes, clsRes, secRes, sesRes] = await Promise.all([
+      const [stuRes, clsRes, secRes] = await Promise.all([
         schoolApi.getStudents(),
         schoolApi.getClasses(),
         schoolApi.getSections(),
-        schoolApi.getSessions(),
       ]);
       setStudents(stuRes.data.results || stuRes.data);
       setClasses(clsRes.data.results || clsRes.data);
       setSections(secRes.data.results || secRes.data);
-      setSessions(sesRes.data.results || sesRes.data);
-
-      const activeSes = (sesRes.data.results || sesRes.data).find((s) => s.is_active);
-      if (activeSes) {
-        setFormData((prev) => ({ ...prev, current_session: activeSes.id }));
-      }
     } catch (err) {
       console.error('Failed to load students data:', err);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleCreateStudent = async (e) => {
-    e.preventDefault();
-    setFormError('');
-    setSubmitting(true);
-
-    try {
-      const data = new FormData();
-      Object.entries(formData).forEach(([key, val]) => {
-        if (val) data.append(key, val);
-      });
-      if (photoFile) {
-        data.append('photo', photoFile);
-      }
-
-      await schoolApi.createStudent(data);
-      setIsAddModalOpen(false);
-      setPhotoFile(null);
-      setPhotoPreview(null);
-      setFormData({
-        admission_number: '',
-        roll_number: '',
-        first_name: '',
-        last_name: '',
-        gender: 'Male',
-        dob: '',
-        blood_group: 'O+',
-        father_name: '',
-        mother_name: '',
-        emergency_contact: '',
-        address: '',
-        current_session: sessions.find((s) => s.is_active)?.id || '',
-        current_class: '',
-        current_section: '',
-      });
-      fetchInitialData();
-    } catch (err) {
-      setFormError(
-        err.response?.data?.admission_number?.[0] ||
-        err.response?.data?.detail ||
-        'Error adding student. Ensure Admission Number is unique.'
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleOpenEdit = (student) => {
-    setEditStudent(student);
-    setEditFormData({
-      admission_number: student.admission_number || '',
-      roll_number: student.roll_number || '',
-      first_name: student.first_name || '',
-      last_name: student.last_name || '',
-      gender: student.gender || 'Male',
-      dob: student.dob || '',
-      blood_group: student.blood_group || 'O+',
-      father_name: student.father_name || '',
-      mother_name: student.mother_name || '',
-      emergency_contact: student.emergency_contact || '',
-      address: student.address || '',
-      current_session: student.current_session || '',
-      current_class: student.current_class || '',
-      current_section: student.current_section || '',
-      id_card_status: student.id_card_status || 'pending',
-    });
-    setEditPhotoFile(null);
-    setEditPhotoPreview(student.photo || null);
-    setEditFormError('');
-    setIsEditModalOpen(true);
-  };
-
-  const handleUpdateStudent = async (e) => {
-    e.preventDefault();
-    setEditFormError('');
-    setEditSubmitting(true);
-
-    try {
-      const data = new FormData();
-      Object.entries(editFormData).forEach(([key, val]) => {
-        if (val !== undefined && val !== null) {
-          data.append(key, val);
-        }
-      });
-      if (editPhotoFile) {
-        data.append('photo', editPhotoFile);
-      }
-
-      await schoolApi.updateStudent(editStudent.id, data);
-      setIsEditModalOpen(false);
-      setEditStudent(null);
-      setEditPhotoFile(null);
-      fetchInitialData();
-    } catch (err) {
-      setEditFormError(
-        err.response?.data?.admission_number?.[0] ||
-        err.response?.data?.current_section?.[0] ||
-        err.response?.data?.detail ||
-        'Error updating student. Ensure admission number is unique and section belongs to class.'
-      );
-    } finally {
-      setEditSubmitting(false);
     }
   };
 
@@ -232,31 +60,6 @@ export const Students = () => {
       setStudents(students.filter((s) => s.id !== id));
     } catch (err) {
       alert('Failed to delete student.');
-    }
-  };
-
-  const handleBulkStatus = async (status) => {
-    if (selectedStudentIds.length === 0) {
-      alert('Please select at least one student.');
-    } else {
-      try {
-        await schoolApi.bulkStatusUpdate({
-          student_ids: selectedStudentIds,
-          status,
-        });
-        setSelectedStudentIds([]);
-        fetchInitialData();
-      } catch (err) {
-        alert('Failed to update status.');
-      }
-    }
-  };
-
-  const toggleSelectStudent = (id) => {
-    if (selectedStudentIds.includes(id)) {
-      setSelectedStudentIds(selectedStudentIds.filter((sid) => sid !== id));
-    } else {
-      setSelectedStudentIds([...selectedStudentIds, id]);
     }
   };
 
@@ -274,29 +77,23 @@ export const Students = () => {
     return matchesSearch && matchesClass && matchesSection && matchesStatus;
   });
 
+  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedStudents = filteredStudents.slice(
+    (safeCurrentPage - 1) * PAGE_SIZE,
+    safeCurrentPage * PAGE_SIZE
+  );
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, selectedClass, selectedSection, selectedStatus]);
+
+  const handlePageChange = (nextPage) => {
+    setCurrentPage(nextPage);
+    listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const columns = [
-    {
-      header: (
-        <input
-          type="checkbox"
-          checked={selectedStudentIds.length === filteredStudents.length && filteredStudents.length > 0}
-          onChange={(e) => {
-            if (e.target.checked) {
-              setSelectedStudentIds(filteredStudents.map((s) => s.id));
-            } else {
-              setSelectedStudentIds([]);
-            }
-          }}
-        />
-      ),
-      render: (row) => (
-        <input
-          type="checkbox"
-          checked={selectedStudentIds.includes(row.id)}
-          onChange={() => toggleSelectStudent(row.id)}
-        />
-      ),
-    },
     {
       header: 'Student Info',
       render: (row) => (
@@ -336,12 +133,12 @@ export const Students = () => {
     },
     {
       header: 'Class & Sec',
-      render: (row) => `${row.class_name || 'N/A'} - ${row.section_name || ''}`,
+      render: (row) => (row.section_name ? `${row.class_name || 'N/A'} - ${row.section_name}` : row.class_name || 'N/A'),
     },
     {
       header: 'Blood Group',
       render: (row) => (
-        <span style={{ fontWeight: '700', color: '#fb7185' }}>{row.blood_group || 'O+'}</span>
+        <span style={{ fontWeight: '700', color: '#fb7185' }}>{row.blood_group || 'N/A'}</span>
       ),
     },
     {
@@ -358,19 +155,6 @@ export const Students = () => {
             title="Generate / Print ID Card"
           >
             <Eye size={14} /> ID Card
-          </button>
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={() => handleOpenEdit(row)}
-            title="Edit Student Data"
-            style={{
-              padding: '0.45rem 0.55rem',
-              color: '#4f46e5',
-              borderColor: 'rgba(79, 70, 229, 0.3)',
-              background: 'rgba(79, 70, 229, 0.08)',
-            }}
-          >
-            <Edit2 size={14} />
           </button>
           <button
             className="btn btn-danger btn-sm"
@@ -394,17 +178,6 @@ export const Students = () => {
           <p className="page-subtitle">Manage student enrollments, photos, credentials, and print ID cards</p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          {selectedStudentIds.length > 0 && (
-            <>
-              <button className="btn btn-success" onClick={() => handleBulkStatus('printed')}>
-                <CheckCircle size={16} /> Mark Printed ({selectedStudentIds.length})
-              </button>
-              <button className="btn btn-secondary" onClick={() => handleBulkStatus('delivered')}>
-                Mark Delivered
-              </button>
-            </>
-          )}
-
           {/* View Toggle */}
           <div className="view-toggle">
             <button
@@ -424,10 +197,6 @@ export const Students = () => {
               <List size={15} /> Table View
             </button>
           </div>
-
-          <button className="btn btn-primary" onClick={() => setIsAddModalOpen(true)}>
-            <Plus size={16} /> Enroll New Student
-          </button>
         </div>
       </div>
 
@@ -502,6 +271,7 @@ export const Students = () => {
       </div>
 
       {/* Conditional Rendering: Card Format vs Table Format */}
+      <div ref={listTopRef} />
       {viewMode === 'card' ? (
         loading ? (
           <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
@@ -513,58 +283,82 @@ export const Students = () => {
           </div>
         ) : (
           <div className="items-grid">
-            {filteredStudents.map((student) => (
+            {paginatedStudents.map((student) => (
               <div key={student.id} className="entity-card">
+                {/* ID Card Top Clip Accent */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    width: '34px',
+                    height: '3px',
+                    background: 'linear-gradient(90deg, transparent, rgba(79, 70, 229, 0.6), transparent)',
+                    borderRadius: '0 0 3px 3px',
+                  }}
+                />
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                      <input
-                        type="checkbox"
-                        checked={selectedStudentIds.includes(student.id)}
-                        onChange={() => toggleSelectStudent(student.id)}
-                        style={{ cursor: 'pointer', transform: 'scale(1.15)' }}
-                      />
                       {student.photo ? (
                         <img
                           src={student.photo}
                           alt=""
-                          style={{ width: '44px', height: '44px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--border-color)', flexShrink: 0 }}
+                          style={{
+                            width: '46px',
+                            height: '52px',
+                            borderRadius: '8px',
+                            objectFit: 'cover',
+                            border: '2px solid rgba(79, 70, 229, 0.4)',
+                            boxShadow: '0 2px 6px rgba(0, 0, 0, 0.25)',
+                            flexShrink: 0,
+                          }}
                         />
                       ) : (
                         <div
                           style={{
-                            width: '44px',
-                            height: '44px',
-                            borderRadius: '50%',
-                            background: 'rgba(79, 70, 229, 0.2)',
+                            width: '46px',
+                            height: '52px',
+                            borderRadius: '8px',
+                            background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(6, 182, 212, 0.2))',
+                            border: '1.5px solid rgba(79, 70, 229, 0.3)',
                             color: '#818cf8',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            fontWeight: '700',
-                            fontSize: '1.1rem',
+                            fontWeight: '800',
+                            fontSize: '1.2rem',
                             flexShrink: 0,
                           }}
                         >
-                          {student.first_name[0]}
+                          {student.first_name ? student.first_name[0].toUpperCase() : 'S'}
                         </div>
                       )}
                       <div>
                         <div style={{ fontWeight: '700', fontSize: '1rem', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
                           {student.full_name}
                         </div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
-                          Adm: <strong style={{ color: '#06b6d4' }}>{student.admission_number}</strong>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          <span>Adm:</span>
+                          <span style={{ fontFamily: 'monospace', fontSize: '0.72rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 6px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
+                            {student.admission_number}
+                          </span>
                         </div>
                       </div>
                     </div>
-                    <span className={`badge badge-${student.id_card_status}`}>{student.id_card_status}</span>
+                    <span className={`badge badge-${student.id_card_status}`}>
+                      <span className={`pulse-dot ${student.id_card_status === 'printed' || student.id_card_status === 'delivered' ? 'active' : ''}`} style={{ width: '5px', height: '5px' }} />
+                      <span>{student.id_card_status}</span>
+                    </span>
                   </div>
 
                   <div style={{ background: 'var(--bg-glass)', borderRadius: 'var(--radius-md)', padding: '0.65rem 0.85rem', marginBottom: '0.85rem', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: 'var(--text-muted)' }}>Class & Section:</span>
-                      <strong style={{ color: 'var(--text-primary)' }}>{student.class_name || 'N/A'} - {student.section_name || ''}</strong>
+                      <strong style={{ color: 'var(--text-primary)' }}>
+                        {student.section_name ? `${student.class_name || 'N/A'} - ${student.section_name}` : student.class_name || 'N/A'}
+                      </strong>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: 'var(--text-muted)' }}>Roll Number:</span>
@@ -572,7 +366,7 @@ export const Students = () => {
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: 'var(--text-muted)' }}>Blood Group:</span>
-                      <strong style={{ color: '#fb7185' }}>{student.blood_group || 'O+'}</strong>
+                      <strong style={{ color: '#fb7185' }}>{student.blood_group || 'N/A'}</strong>
                     </div>
                   </div>
                 </div>
@@ -584,14 +378,6 @@ export const Students = () => {
                     style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}
                   >
                     <Eye size={14} /> ID Card
-                  </button>
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => handleOpenEdit(student)}
-                    title="Edit Student"
-                    style={{ color: '#4f46e5', borderColor: 'rgba(79, 70, 229, 0.3)', padding: '0.4rem 0.6rem' }}
-                  >
-                    <Edit2 size={14} />
                   </button>
                   <button
                     className="btn btn-danger btn-sm"
@@ -609,12 +395,22 @@ export const Students = () => {
       ) : (
         <Table
           columns={columns}
-          data={filteredStudents}
+          data={paginatedStudents}
           loading={loading}
           searchQuery={search}
           onSearchChange={setSearch}
           searchPlaceholder="Search by student name, admission no, or roll no..."
           emptyMessage="No students found matching current filters."
+        />
+      )}
+
+      {!loading && filteredStudents.length > 0 && (
+        <Pagination
+          currentPage={safeCurrentPage}
+          totalItems={filteredStudents.length}
+          pageSize={PAGE_SIZE}
+          onPageChange={handlePageChange}
+          itemLabel="students"
         />
       )}
 
@@ -624,579 +420,6 @@ export const Students = () => {
         onClose={() => setPreviewStudent(null)}
         student={previewStudent}
       />
-
-      {/* Add Student Modal in Card & 2-Column Grid Format */}
-      <Modal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        title="Enroll New Student"
-        maxWidth="720px"
-      >
-        {formError && (
-          <div
-            style={{
-              background: 'rgba(244, 63, 94, 0.12)',
-              border: '1px solid rgba(244, 63, 94, 0.3)',
-              color: '#fb7185',
-              padding: '0.75rem 1rem',
-              borderRadius: 'var(--radius-md)',
-              fontSize: '0.85rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.6rem',
-              marginBottom: '1rem',
-            }}
-          >
-            <AlertCircle size={16} />
-            <span>{formError}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleCreateStudent}>
-          {/* Card 1: Identity Information in 2-Column Grid */}
-          <div className="form-card-section">
-            <div className="form-card-header">
-              <div className="form-card-header-left">
-                <User size={17} color="#4f46e5" />
-                <div>
-                  <div className="form-card-title">Student Identity Information</div>
-                  <div className="form-card-desc">Personal name and profile demographics</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="form-grid-2">
-              <div className="form-group">
-                <label className="form-label">First Name *</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. Aarav"
-                  value={formData.first_name}
-                  onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Last Name</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. Sharma"
-                  value={formData.last_name}
-                  onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Gender</label>
-                <select
-                  className="form-control"
-                  value={formData.gender}
-                  onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                >
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Date of Birth</label>
-                <input
-                  type="date"
-                  className="form-control"
-                  value={formData.dob}
-                  onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
-                />
-              </div>
-
-              <div className="form-group form-grid-full" style={{ marginBottom: 0 }}>
-                <label className="form-label">Blood Group</label>
-                <select
-                  className="form-control"
-                  value={formData.blood_group}
-                  onChange={(e) => setFormData({ ...formData, blood_group: e.target.value })}
-                >
-                  {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map((bg) => (
-                    <option key={bg} value={bg}>
-                      {bg}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 2: Academic Details in 2-Column Grid */}
-          <div className="form-card-section">
-            <div className="form-card-header">
-              <div className="form-card-header-left">
-                <GraduationCap size={17} color="#06b6d4" />
-                <div>
-                  <div className="form-card-title">Academic Details & Section</div>
-                  <div className="form-card-desc">Admission number, grade level, and class placement</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="form-grid-2">
-              <div className="form-group">
-                <label className="form-label">Admission Number (Unique) *</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. ADM-2025-101"
-                  value={formData.admission_number}
-                  onChange={(e) => setFormData({ ...formData, admission_number: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Roll Number</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. 101"
-                  value={formData.roll_number}
-                  onChange={(e) => setFormData({ ...formData, roll_number: e.target.value })}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Class *</label>
-                <select
-                  className="form-control"
-                  value={formData.current_class}
-                  onChange={(e) => setFormData({ ...formData, current_class: e.target.value })}
-                  required
-                >
-                  <option value="">Select Class...</option>
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Section *</label>
-                <select
-                  className="form-control"
-                  value={formData.current_section}
-                  onChange={(e) => setFormData({ ...formData, current_section: e.target.value })}
-                  required
-                >
-                  <option value="">Select Section...</option>
-                  {sections
-                    .filter((sec) => !formData.current_class || String(sec.class_level) === String(formData.current_class))
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.class_name} - {s.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div className="form-group form-grid-full" style={{ marginBottom: 0 }}>
-                <label className="form-label">Academic Session *</label>
-                <select
-                  className="form-control"
-                  value={formData.current_session}
-                  onChange={(e) => setFormData({ ...formData, current_session: e.target.value })}
-                  required
-                >
-                  <option value="">Select Session...</option>
-                  {sessions.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} {s.is_active ? '(Current)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Guardian & Contact Details in 2-Column Grid */}
-          <div className="form-card-section">
-            <div className="form-card-header">
-              <div className="form-card-header-left">
-                <Phone size={17} color="#10b981" />
-                <div>
-                  <div className="form-card-title">Guardian & Contact Information</div>
-                  <div className="form-card-desc">Emergency phone number and home address</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="form-grid-2">
-              <div className="form-group">
-                <label className="form-label">Father / Guardian Name</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="Guardian name"
-                  value={formData.father_name}
-                  onChange={(e) => setFormData({ ...formData, father_name: e.target.value })}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Emergency Contact Phone</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="+91 98765 43210"
-                  value={formData.emergency_contact}
-                  onChange={(e) => setFormData({ ...formData, emergency_contact: e.target.value })}
-                />
-              </div>
-
-              <div className="form-group form-grid-full" style={{ marginBottom: 0 }}>
-                <label className="form-label">Residential Address</label>
-                <textarea
-                  className="form-control"
-                  rows={2}
-                  placeholder="Full home address"
-                  value={formData.address}
-                  onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 4: Photo Upload & Live Camera Capture */}
-          <div className="form-card-section">
-            <div className="form-card-header">
-              <div className="form-card-header-left">
-                <IdCard size={17} color="#f59e0b" />
-                <div>
-                  <div className="form-card-title">Student Identification Photo</div>
-                  <div className="form-card-desc">Portrait photo for official PVC ID card printing</div>
-                </div>
-              </div>
-            </div>
-
-            <PhotoCaptureInput
-              photoPreview={photoPreview}
-              onPhotoSelected={(file, dataUrl) => {
-                setPhotoFile(file);
-                setPhotoPreview(dataUrl);
-                setFormError('');
-              }}
-              onPhotoRemoved={() => {
-                setPhotoFile(null);
-                setPhotoPreview(null);
-              }}
-            />
-          </div>
-
-          <div className="modal-footer" style={{ background: 'transparent' }}>
-            <button type="button" className="btn btn-secondary" onClick={() => setIsAddModalOpen(false)}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Enrolling...' : 'Enroll Student'}
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Edit Student Modal in Card & 2-Column Grid Format */}
-      <Modal
-        isOpen={isEditModalOpen}
-        onClose={() => setIsEditModalOpen(false)}
-        title={editStudent ? `Edit Student: ${editStudent.full_name || editStudent.first_name}` : 'Edit Student'}
-        maxWidth="720px"
-      >
-        {editFormError && (
-          <div
-            style={{
-              background: 'rgba(244, 63, 94, 0.12)',
-              border: '1px solid rgba(244, 63, 94, 0.3)',
-              color: '#fb7185',
-              padding: '0.75rem 1rem',
-              borderRadius: 'var(--radius-md)',
-              fontSize: '0.85rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.6rem',
-              marginBottom: '1rem',
-            }}
-          >
-            <AlertCircle size={16} />
-            <span>{editFormError}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleUpdateStudent}>
-          {/* Card 1: Identity Information */}
-          <div className="form-card-section">
-            <div className="form-card-header">
-              <div className="form-card-header-left">
-                <User size={17} color="#4f46e5" />
-                <div>
-                  <div className="form-card-title">Student Identity Information</div>
-                  <div className="form-card-desc">Personal name and profile demographics</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="form-grid-2">
-              <div className="form-group">
-                <label className="form-label">First Name *</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. Aarav"
-                  value={editFormData.first_name}
-                  onChange={(e) => setEditFormData({ ...editFormData, first_name: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Last Name</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. Sharma"
-                  value={editFormData.last_name}
-                  onChange={(e) => setEditFormData({ ...editFormData, last_name: e.target.value })}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Gender</label>
-                <select
-                  className="form-control"
-                  value={editFormData.gender}
-                  onChange={(e) => setEditFormData({ ...editFormData, gender: e.target.value })}
-                >
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Date of Birth</label>
-                <input
-                  type="date"
-                  className="form-control"
-                  value={editFormData.dob}
-                  onChange={(e) => setEditFormData({ ...editFormData, dob: e.target.value })}
-                />
-              </div>
-
-              <div className="form-group form-grid-full" style={{ marginBottom: 0 }}>
-                <label className="form-label">Blood Group</label>
-                <select
-                  className="form-control"
-                  value={editFormData.blood_group}
-                  onChange={(e) => setEditFormData({ ...editFormData, blood_group: e.target.value })}
-                >
-                  {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map((bg) => (
-                    <option key={bg} value={bg}>
-                      {bg}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 2: Academic Details */}
-          <div className="form-card-section">
-            <div className="form-card-header">
-              <div className="form-card-header-left">
-                <GraduationCap size={17} color="#06b6d4" />
-                <div>
-                  <div className="form-card-title">Academic Details & Card Status</div>
-                  <div className="form-card-desc">Class, roll, and official ID card issuance status</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="form-grid-2">
-              <div className="form-group">
-                <label className="form-label">Admission Number (Unique) *</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. ADM-2025-101"
-                  value={editFormData.admission_number}
-                  onChange={(e) => setEditFormData({ ...editFormData, admission_number: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Roll Number</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. 101"
-                  value={editFormData.roll_number}
-                  onChange={(e) => setEditFormData({ ...editFormData, roll_number: e.target.value })}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Class *</label>
-                <select
-                  className="form-control"
-                  value={editFormData.current_class}
-                  onChange={(e) => setEditFormData({ ...editFormData, current_class: e.target.value })}
-                  required
-                >
-                  <option value="">Select Class...</option>
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Section *</label>
-                <select
-                  className="form-control"
-                  value={editFormData.current_section}
-                  onChange={(e) => setEditFormData({ ...editFormData, current_section: e.target.value })}
-                  required
-                >
-                  <option value="">Select Section...</option>
-                  {sections
-                    .filter((sec) => !editFormData.current_class || String(sec.class_level) === String(editFormData.current_class))
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.class_name} - {s.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Academic Session *</label>
-                <select
-                  className="form-control"
-                  value={editFormData.current_session}
-                  onChange={(e) => setEditFormData({ ...editFormData, current_session: e.target.value })}
-                  required
-                >
-                  <option value="">Select Session...</option>
-                  {sessions.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} {s.is_active ? '(Current)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Card Status</label>
-                <select
-                  className="form-control"
-                  value={editFormData.id_card_status}
-                  onChange={(e) => setEditFormData({ ...editFormData, id_card_status: e.target.value })}
-                >
-                  <option value="pending">Pending</option>
-                  <option value="printed">Printed</option>
-                  <option value="delivered">Delivered</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Contact & Address */}
-          <div className="form-card-section">
-            <div className="form-card-header">
-              <div className="form-card-header-left">
-                <Phone size={17} color="#10b981" />
-                <div>
-                  <div className="form-card-title">Guardian & Contact Information</div>
-                  <div className="form-card-desc">Emergency phone number and address</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="form-grid-2">
-              <div className="form-group">
-                <label className="form-label">Father / Guardian Name</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="Guardian name"
-                  value={editFormData.father_name}
-                  onChange={(e) => setEditFormData({ ...editFormData, father_name: e.target.value })}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Emergency Contact Phone</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="+91 98765 43210"
-                  value={editFormData.emergency_contact}
-                  onChange={(e) => setEditFormData({ ...editFormData, emergency_contact: e.target.value })}
-                />
-              </div>
-
-              <div className="form-group form-grid-full" style={{ marginBottom: 0 }}>
-                <label className="form-label">Residential Address</label>
-                <textarea
-                  className="form-control"
-                  rows={2}
-                  placeholder="Full home address"
-                  value={editFormData.address}
-                  onChange={(e) => setEditFormData({ ...editFormData, address: e.target.value })}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Card 4: Photo & Live Camera Capture */}
-          <div className="form-card-section">
-            <div className="form-card-header">
-              <div className="form-card-header-left">
-                <IdCard size={17} color="#f59e0b" />
-                <div>
-                  <div className="form-card-title">Update Student Photo (Optional)</div>
-                  <div className="form-card-desc">Choose from device or click new photo with camera</div>
-                </div>
-              </div>
-            </div>
-
-            <PhotoCaptureInput
-              photoPreview={editPhotoPreview}
-              onPhotoSelected={(file, dataUrl) => {
-                setEditPhotoFile(file);
-                setEditPhotoPreview(dataUrl);
-                setEditFormError('');
-              }}
-              onPhotoRemoved={() => {
-                setEditPhotoFile(null);
-                setEditPhotoPreview(null);
-              }}
-            />
-          </div>
-
-          <div className="modal-footer" style={{ background: 'transparent' }}>
-            <button type="button" className="btn btn-secondary" onClick={() => setIsEditModalOpen(false)}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={editSubmitting}>
-              {editSubmitting ? 'Saving Changes...' : 'Save Changes'}
-            </button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 };

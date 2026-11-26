@@ -1,0 +1,438 @@
+/**
+ * Utilities for parsing uploaded SVG ID card templates, auto-detecting student
+ * data placeholders/labels and photo frames, and resolving student values.
+ */
+
+export const STUDENT_FIELD_OPTIONS = [
+  { key: 'full_name', label: 'Student Name' },
+  { key: 'class_section', label: 'Class & Section' },
+  { key: 'class_name', label: 'Class Only' },
+  { key: 'section_name', label: 'Section Only' },
+  { key: 'roll_number', label: 'Roll No' },
+  { key: 'admission_number', label: 'Admission No' },
+  { key: 'father_name', label: 'Father Name' },
+  { key: 'mother_name', label: 'Mother Name' },
+  { key: 'dob', label: 'Date of Birth' },
+  { key: 'blood_group', label: 'Blood Group' },
+  { key: 'emergency_contact', label: 'Mobile No' },
+  { key: 'address', label: 'Address' },
+  { key: 'session_name', label: 'Session' },
+  { key: 'photo_number', label: 'Photo No' },
+  { key: 'school_name', label: 'School Name' },
+  { key: 'principal_name', label: 'Principal Name' },
+];
+
+const LABEL_FIELD_RULES = [
+  { fieldKey: 'photo_number', label: 'Photo No', aliases: ['photo number', 'photo no', 'pic no', 'photo id'] },
+  { fieldKey: 'father_name', label: 'Father Name', aliases: ["father's name", 'father name', 'f name', 'f.name', 'guardian name', 'guardian'] },
+  { fieldKey: 'mother_name', label: 'Mother Name', aliases: ["mother's name", 'mother name', 'm name', 'm.name'] },
+  { fieldKey: 'roll_number', label: 'Roll No', aliases: ['roll number', 'roll no', 'roll #', 'roll'] },
+  { fieldKey: 'admission_number', label: 'Admission No', aliases: ['admission number', 'admission no', 'adm number', 'adm no', 'registration no', 'reg no', 'student id', 'id no'] },
+  { fieldKey: 'dob', label: 'Date of Birth', aliases: ['date of birth', 'birth date', 'd.o.b', 'dob'] },
+  { fieldKey: 'blood_group', label: 'Blood Group', aliases: ['blood group', 'b.group', 'b group', 'blood', 'b.g'] },
+  { fieldKey: 'emergency_contact', label: 'Mobile No', aliases: ['mobile number', 'mobile no', 'mob number', 'mob no', 'phone number', 'phone no', 'contact no', 'emergency contact', 'mobile', 'phone', 'mob', 'contact', 'tel'] },
+  { fieldKey: 'address', label: 'Address', aliases: ['residential address', 'permanent address', 'address', 'addr'] },
+  { fieldKey: 'class_section', label: 'Class', aliases: ['class & sec', 'class and section', 'class/sec', 'class'] },
+  { fieldKey: 'section_name', label: 'Section', aliases: ['section', 'sec'] },
+  { fieldKey: 'session_name', label: 'Session', aliases: ['academic session', 'session'] },
+  { fieldKey: 'full_name', label: 'Student Name', aliases: ['student name', 'full name', 'candidate name', 'pupil name', 'name'] },
+];
+
+const TOKEN_FIELD_MAP = {
+  name: 'full_name',
+  full_name: 'full_name',
+  student_name: 'full_name',
+  first_name: 'full_name',
+  class: 'class_section',
+  class_name: 'class_name',
+  class_section: 'class_section',
+  section: 'section_name',
+  section_name: 'section_name',
+  roll: 'roll_number',
+  roll_no: 'roll_number',
+  roll_number: 'roll_number',
+  admission: 'admission_number',
+  adm_no: 'admission_number',
+  admission_number: 'admission_number',
+  id: 'admission_number',
+  father_name: 'father_name',
+  f_name: 'father_name',
+  guardian: 'father_name',
+  mother_name: 'mother_name',
+  m_name: 'mother_name',
+  dob: 'dob',
+  date_of_birth: 'dob',
+  blood: 'blood_group',
+  blood_group: 'blood_group',
+  phone: 'emergency_contact',
+  mobile: 'emergency_contact',
+  mob_no: 'emergency_contact',
+  emergency_contact: 'emergency_contact',
+  address: 'address',
+  session: 'session_name',
+  session_name: 'session_name',
+  photo_no: 'photo_number',
+  photo_number: 'photo_number',
+  school_name: 'school_name',
+  principal_name: 'principal_name',
+};
+
+const LABEL_MAP_BY_KEY = STUDENT_FIELD_OPTIONS.reduce((acc, item) => {
+  acc[item.key] = item.label;
+  return acc;
+}, {});
+
+function formatDob(rawDob) {
+  if (!rawDob) return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(rawDob));
+  if (match) return `${match[3]}-${match[2]}-${match[1]}`;
+  return String(rawDob);
+}
+
+/**
+ * Resolve a mapped student or school field value for live card preview/print.
+ */
+export function resolveStudentFieldValue(fieldKey, student, school, showPlaceholders = false) {
+  const s = student || {};
+  const classText = s.class_name || '';
+  const sectionText = s.section_name || '';
+  const fullName = s.full_name || `${s.first_name || ''} ${s.last_name || ''}`.trim();
+
+  let value = '';
+  switch (fieldKey) {
+    case 'full_name':
+      value = fullName;
+      break;
+    case 'class_section':
+      value = classText ? (sectionText ? `${classText} - ${sectionText}` : classText) : sectionText;
+      break;
+    case 'class_name':
+      value = classText;
+      break;
+    case 'section_name':
+      value = sectionText;
+      break;
+    case 'roll_number':
+      value = s.roll_number || '';
+      break;
+    case 'admission_number':
+      value = s.admission_number || '';
+      break;
+    case 'father_name':
+      value = s.father_name || '';
+      break;
+    case 'mother_name':
+      value = s.mother_name || '';
+      break;
+    case 'dob':
+      value = formatDob(s.dob);
+      break;
+    case 'blood_group':
+      value = s.blood_group || '';
+      break;
+    case 'emergency_contact':
+      value = s.emergency_contact || '';
+      break;
+    case 'address':
+      value = s.address || '';
+      break;
+    case 'session_name':
+      value = s.session_name || '';
+      break;
+    case 'photo_number':
+      value = s.photo_number || '';
+      break;
+    case 'school_name':
+      value = s.school_name || school?.name || '';
+      break;
+    case 'principal_name':
+      value = school?.principal_name || '';
+      break;
+    default:
+      value = s?.extra_fields?.[fieldKey] || '';
+      break;
+  }
+
+  if (!value && showPlaceholders) {
+    return `[${LABEL_MAP_BY_KEY[fieldKey] || fieldKey}]`;
+  }
+  return value || '';
+}
+
+function escapeXml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function normalizeLabelText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[._\-:=]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function matchLabelRule(text) {
+  const norm = normalizeLabelText(text);
+  if (!norm || /school|academy|college|vidyalaya/.test(norm)) return null;
+  for (const rule of LABEL_FIELD_RULES) {
+    for (const alias of rule.aliases) {
+      const a = normalizeLabelText(alias);
+      if (norm === a || norm.startsWith(`${a} `)) {
+        return rule;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Strip potentially unsafe tags/handlers from uploaded SVG markup before rendering.
+ */
+export function sanitizeSvgMarkup(svgText) {
+  if (!svgText) return '';
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(svgText, 'image/svg+xml');
+    const svgEl = doc.querySelector('svg');
+    if (!svgEl) return '';
+
+    svgEl.querySelectorAll('script, foreignObject').forEach((node) => node.remove());
+    svgEl.querySelectorAll('*').forEach((node) => {
+      Array.from(node.attributes).forEach((attr) => {
+        const name = attr.name.toLowerCase();
+        const val = (attr.value || '').trim().toLowerCase();
+        if (name.startsWith('on') || val.startsWith('javascript:')) {
+          node.removeAttribute(attr.name);
+        }
+      });
+    });
+
+    svgEl.setAttribute('width', '100%');
+    svgEl.setAttribute('height', '100%');
+    if (!svgEl.getAttribute('preserveAspectRatio')) {
+      svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    }
+
+    return new XMLSerializer().serializeToString(svgEl);
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Replace any {{token}} or {token} placeholders directly inside sanitized SVG markup.
+ */
+export function fillSvgPlaceholders(svgText, student, school, showPlaceholders = false) {
+  const cleanSvg = sanitizeSvgMarkup(svgText);
+  if (!cleanSvg) return '';
+
+  return cleanSvg.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}|\{\s*([a-zA-Z0-9_]+)\s*\}/g, (full, doubleKey, singleKey) => {
+    const rawKey = String(doubleKey || singleKey || '').toLowerCase();
+    const mappedKey = TOKEN_FIELD_MAP[rawKey];
+    if (!mappedKey) return full;
+    const resolved = resolveStudentFieldValue(mappedKey, student, school, showPlaceholders);
+    return escapeXml(resolved);
+  });
+}
+
+/**
+ * Parse an uploaded SVG string using a hidden DOM measurement pass to detect:
+ * 1. viewBox & aspectRatio
+ * 2. {{token}} placeholders (handled inline in SVG) OR printed field labels (e.g. Class -, Roll No. -)
+ * 3. Photo placeholder shapes/images
+ */
+export function detectSvgTemplateFields(svgText) {
+  const fallback = {
+    fileType: 'svg',
+    aspectRatio: 0.6538,
+    layout: 'vertical',
+    photoBox: null,
+    fields: [],
+  };
+
+  if (!svgText || typeof document === 'undefined') return fallback;
+
+  const cleanSvg = sanitizeSvgMarkup(svgText);
+  if (!cleanSvg) return fallback;
+
+  const wrapper = document.createElement('div');
+  wrapper.style.position = 'fixed';
+  wrapper.style.left = '-99999px';
+  wrapper.style.top = '-99999px';
+  wrapper.style.width = '500px';
+  wrapper.style.height = '800px';
+  wrapper.style.visibility = 'hidden';
+  wrapper.style.pointerEvents = 'none';
+  wrapper.innerHTML = cleanSvg;
+
+  document.body.appendChild(wrapper);
+
+  try {
+    const svgEl = wrapper.querySelector('svg');
+    if (!svgEl) return fallback;
+
+    let vbX = 0;
+    let vbY = 0;
+    let vbW = 340;
+    let vbH = 520;
+    const vbAttr = svgEl.getAttribute('viewBox');
+    if (vbAttr) {
+      const nums = vbAttr.trim().split(/[\s,]+/).map(Number);
+      if (nums.length === 4 && nums.every((n) => !Number.isNaN(n)) && nums[2] > 0 && nums[3] > 0) {
+        [vbX, vbY, vbW, vbH] = nums;
+      }
+    } else {
+      const rect = svgEl.getBBox();
+      if (rect && rect.width > 0 && rect.height > 0) {
+        vbX = rect.x;
+        vbY = rect.y;
+        vbW = rect.width;
+        vbH = rect.height;
+      }
+    }
+
+    const aspectRatio = Number((vbW / vbH).toFixed(4)) || 0.6538;
+    const layout = vbH > vbW ? 'vertical' : 'horizontal';
+    const rootCtm = svgEl.getScreenCTM();
+
+    const toRootRect = (el) => {
+      try {
+        const bbox = el.getBBox();
+        const elCtm = el.getScreenCTM();
+        if (!bbox || !rootCtm || !elCtm) return null;
+        const rel = rootCtm.inverse().multiply(elCtm);
+        const pt1 = svgEl.createSVGPoint();
+        pt1.x = bbox.x;
+        pt1.y = bbox.y;
+        const pt2 = svgEl.createSVGPoint();
+        pt2.x = bbox.x + bbox.width;
+        pt2.y = bbox.y + bbox.height;
+        const p1 = pt1.matrixTransform(rel);
+        const p2 = pt2.matrixTransform(rel);
+        return {
+          x: Math.min(p1.x, p2.x) - vbX,
+          y: Math.min(p1.y, p2.y) - vbY,
+          width: Math.abs(p2.x - p1.x),
+          height: Math.abs(p2.y - p1.y),
+        };
+      } catch {
+        return null;
+      }
+    };
+
+    const detectedFields = [];
+    const seenKeys = new Set();
+    let tokenCount = 0;
+
+    svgEl.querySelectorAll('text').forEach((textEl) => {
+      const rawText = (textEl.textContent || '').trim();
+      if (!rawText) return;
+
+      // Check {{token}} placeholders (replaced inline directly when rendering SVG)
+      const tokenMatch = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}|\{\s*([a-zA-Z0-9_]+)\s*\}/.exec(rawText);
+      if (tokenMatch) {
+        const key = TOKEN_FIELD_MAP[String(tokenMatch[1] || tokenMatch[2]).toLowerCase()];
+        if (key && !seenKeys.has(key)) {
+          seenKeys.add(key);
+          tokenCount += 1;
+        }
+        return;
+      }
+
+      const rule = matchLabelRule(rawText);
+      if (!rule || seenKeys.has(rule.fieldKey)) return;
+
+      const box = toRootRect(textEl);
+      if (!box || box.height <= 0) return;
+
+      seenKeys.add(rule.fieldKey);
+      const style = window.getComputedStyle(textEl);
+      const fillColor = style?.fill && style.fill !== 'none' && !style.fill.startsWith('url')
+        ? style.fill
+        : '#111827';
+
+      const xPct = Number(Math.min(84, ((box.x + box.width) / vbW) * 100 + 1.5).toFixed(2));
+      const yPct = Number(Math.max(4, Math.min(92, (box.y / vbH) * 100)).toFixed(2));
+      const fontSizePct = Number(Math.max(2.3, Math.min(4.5, (box.height / vbH) * 90)).toFixed(2));
+
+      detectedFields.push({
+        id: `field_${rule.fieldKey}_${detectedFields.length + 1}`,
+        fieldKey: rule.fieldKey,
+        label: rule.label,
+        xPct,
+        yPct,
+        maxWidthPct: Number(Math.max(14, 93 - xPct).toFixed(2)),
+        fontSizePct,
+        color: fillColor === 'rgb(255, 255, 255)' ? '#111827' : fillColor,
+        fontWeight: 700,
+        align: 'left',
+      });
+    });
+
+    // Detect Photo Placeholder box inside SVG (explicit ID/class first, else portrait rect)
+    let photoBox = null;
+    const explicitPhotoEl = svgEl.querySelector(
+      '[id*="photo" i], [id*="avatar" i], [id*="portrait" i], [class*="photo" i], image'
+    );
+    if (explicitPhotoEl) {
+      const box = toRootRect(explicitPhotoEl);
+      if (box && box.width > vbW * 0.12 && box.height > vbH * 0.1) {
+        photoBox = {
+          xPct: Number(((box.x / vbW) * 100).toFixed(2)),
+          yPct: Number(((box.y / vbH) * 100).toFixed(2)),
+          widthPct: Number(((box.width / vbW) * 100).toFixed(2)),
+          heightPct: Number(((box.height / vbH) * 100).toFixed(2)),
+          borderRadius: 4,
+        };
+      }
+    }
+
+    if (!photoBox) {
+      let bestArea = 0;
+      svgEl.querySelectorAll('rect').forEach((rectEl) => {
+        const box = toRootRect(rectEl);
+        if (!box) return;
+        const wPct = (box.width / vbW) * 100;
+        const hPct = (box.height / vbH) * 100;
+        const yPct = (box.y / vbH) * 100;
+        const ratio = box.width / box.height;
+        if (
+          wPct >= 18 && wPct <= 55 &&
+          hPct >= 16 && hPct <= 48 &&
+          yPct >= 12 && yPct <= 64 &&
+          ratio >= 0.62 && ratio <= 1.25 &&
+          box.width * box.height > bestArea
+        ) {
+          bestArea = box.width * box.height;
+          photoBox = {
+            xPct: Number(((box.x / vbW) * 100).toFixed(2)),
+            yPct: Number(yPct.toFixed(2)),
+            widthPct: Number(wPct.toFixed(2)),
+            heightPct: Number(hPct.toFixed(2)),
+            borderRadius: 4,
+          };
+        }
+      });
+    }
+
+    return {
+      fileType: 'svg',
+      aspectRatio,
+      layout,
+      tokenCount,
+      photoBox,
+      fields: detectedFields,
+      svgContent: cleanSvg,
+    };
+  } finally {
+    if (wrapper.parentNode) {
+      wrapper.parentNode.removeChild(wrapper);
+    }
+  }
+}
+
