@@ -18,12 +18,13 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 export const SchoolDashboard = () => {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const navigate = useNavigate();
 
   const [students, setStudents] = useState([]);
   const [classes, setClasses] = useState([]);
   const [teachers, setTeachers] = useState([]);
+  const [school, setSchool] = useState(null);
   const [loading, setLoading] = useState(true);
   const [previewStudent, setPreviewStudent] = useState(null);
   const [viewMode, setViewMode] = useState('card'); // 'card' or 'table'
@@ -35,14 +36,23 @@ export const SchoolDashboard = () => {
   const fetchDashboardData = async () => {
     try {
       setLoading(true);
-      const [stuRes, clsRes, tchRes] = await Promise.all([
+      const schoolId = user?.school_id || user?.school;
+      const [stuRes, clsRes, tchRes, schRes] = await Promise.all([
         schoolApi.getStudents(),
         schoolApi.getClasses(),
         schoolApi.getTeachers(),
+        schoolId ? schoolApi.getSchool(schoolId).catch(() => ({ data: null })) : Promise.resolve({ data: null }),
       ]);
       setStudents(stuRes.data.results || stuRes.data);
       setClasses(clsRes.data.results || clsRes.data);
       setTeachers(tchRes.data.results || tchRes.data);
+      if (schRes?.data) {
+        setSchool(schRes.data);
+        const latestLogo = schRes.data.logo || null;
+        if (latestLogo !== (user?.school_logo || null)) {
+          updateUser({ school_logo: latestLogo, school_name: schRes.data.name || user?.school_name });
+        }
+      }
     } catch (err) {
       console.error('Failed to load dashboard data:', err);
     } finally {
@@ -52,7 +62,11 @@ export const SchoolDashboard = () => {
 
   const totalStudents = students.length;
   const pendingCards = students.filter((s) => s.id_card_status === 'pending').length;
-  const printedCards = students.filter((s) => s.id_card_status === 'printed' || s.id_card_status === 'delivered').length;
+  const approvedCards = students.filter((s) => s.id_card_status === 'approved').length;
+  const printedOrDeliveredCards = students.filter(
+    (s) => s.id_card_status === 'printed' || s.id_card_status === 'delivered' || s.id_card_status === 'completed'
+  ).length;
+  const printedCards = approvedCards + printedOrDeliveredCards;
 
   const studentColumns = [
     {
@@ -93,10 +107,29 @@ export const SchoolDashboard = () => {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">
-            <GraduationCap size={28} color="#4f46e5" /> School Portal: {user?.school_name || 'Academic Console'}
+          <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+            {school?.logo || user?.school_logo ? (
+              <img
+                src={school?.logo || user?.school_logo}
+                alt={school?.name || user?.school_name || 'School Logo'}
+                style={{
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '10px',
+                  objectFit: 'contain',
+                  background: '#ffffff',
+                  padding: '3px',
+                  border: '1px solid var(--border-color)',
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.14)',
+                  flexShrink: 0,
+                }}
+              />
+            ) : (
+              <GraduationCap size={28} color="#4f46e5" />
+            )}
+            <span>School Portal: {user?.school_name || 'Academic Console'}</span>
           </h1>
-          <p className="page-subtitle">Manage admissions, ID card generation, classes, and teaching staff</p>
+          
         </div>
       </div>
 
@@ -114,14 +147,16 @@ export const SchoolDashboard = () => {
           value={pendingCards}
           icon={IdCard}
           color="#f59e0b"
-          trend="Awaiting generation / print"
+          trend="Awaiting approval (Click to view)"
+          onClick={() => navigate('/school/students?status=pending')}
         />
         <StatsCard
-          title="Printed / Delivered"
-          value={printedCards}
+          title="Approved"
+          value={approvedCards}
           icon={CheckCircle}
           color="#10b981"
-          trend="Cards successfully printed"
+          trend="Approved student cards (Click to view)"
+          onClick={() => navigate('/school/students?status=approved')}
         />
         <StatsCard
           title="Teaching Staff"
@@ -282,6 +317,7 @@ export const SchoolDashboard = () => {
         isOpen={!!previewStudent}
         onClose={() => setPreviewStudent(null)}
         student={previewStudent}
+        school={school}
       />
     </div>
   );

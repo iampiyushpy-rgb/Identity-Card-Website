@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { adminApi } from '../api/adminApi';
+import { useAuth } from '../context/AuthContext';
 import {
   Images,
   UploadCloud,
@@ -15,15 +16,51 @@ import {
   UserX,
 } from 'lucide-react';
 
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PHOTO_EXT_RE = /\.(jpe?g|png|webp|gif|bmp)$/i;
+const MAX_BATCH_FILES = 5;
+const MAX_BATCH_BYTES = 4 * 1024 * 1024;
+
 const normalizePhotoKey = (val) =>
   String(val || '')
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
 
+const stripLeadingZerosIfNumeric = (val) => {
+  const norm = normalizePhotoKey(val);
+  return /^\d+$/.test(norm) ? norm.replace(/^0+(?=\d)/, '') : '';
+};
+
 const extractStem = (filename) => {
   const base = String(filename || '').split(/[\\/]/).pop() || '';
   return base.replace(/\.[^/.]+$/, '').trim();
+};
+
+const chunkPhotoBatches = (items) => {
+  const batches = [];
+  let current = [];
+  let currentBytes = 0;
+
+  for (const item of items) {
+    const fileSize = item.file?.size || 0;
+    const wouldExceedCount = current.length >= MAX_BATCH_FILES;
+    const wouldExceedBytes = current.length > 0 && currentBytes + fileSize > MAX_BATCH_BYTES;
+
+    if (wouldExceedCount || wouldExceedBytes) {
+      batches.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+
+    current.push(item);
+    currentBytes += fileSize;
+  }
+
+  if (current.length > 0) {
+    batches.push(current);
+  }
+  return batches;
 };
 
 export const BulkPhotoImportModal = ({
@@ -33,6 +70,7 @@ export const BulkPhotoImportModal = ({
   onImportComplete,
   onNavigateToStudents,
 }) => {
+  const { role } = useAuth();
   const [students, setStudents] = useState([]);
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [photoItems, setPhotoItems] = useState([]); // [{ id, file, previewUrl, filename, detectedPhotoNo, matchedStudentId, matchType }]
@@ -60,15 +98,17 @@ export const BulkPhotoImportModal = ({
   }, []);
 
   useEffect(() => {
-    if (isOpen && school?.id) {
+    if (isOpen && (school?.id || role === 'school')) {
       loadSchoolStudents();
     }
-  }, [isOpen, school?.id]);
+  }, [isOpen, school?.id, role]);
 
   const loadSchoolStudents = async () => {
     try {
       setLoadingStudents(true);
-      const res = await adminApi.getSchoolStudents(school.id);
+      const res = school?.id
+        ? await adminApi.getSchoolStudents(school.id)
+        : { data: [] };
       const list = Array.isArray(res.data) ? res.data : res.data?.results || [];
       setStudents(list);
     } catch (err) {
@@ -83,6 +123,8 @@ export const BulkPhotoImportModal = ({
   const studentLookup = useMemo(() => {
     const exactMap = new Map();
     const normMap = new Map();
+    const numericBuckets = new Map();
+
     students.forEach((s) => {
       const pn = (s.photo_number || '').trim();
       if (!pn) return;
@@ -90,8 +132,21 @@ export const BulkPhotoImportModal = ({
       if (!exactMap.has(lower)) exactMap.set(lower, s);
       const norm = normalizePhotoKey(pn);
       if (norm && !normMap.has(norm)) normMap.set(norm, s);
+      const numKey = stripLeadingZerosIfNumeric(pn);
+      if (numKey) {
+        if (!numericBuckets.has(numKey)) numericBuckets.set(numKey, []);
+        numericBuckets.get(numKey).push(s);
+      }
     });
-    return { exactMap, normMap };
+
+    const uniqueNumericMap = new Map();
+    numericBuckets.forEach((matches, key) => {
+      if (matches.length === 1) {
+        uniqueNumericMap.set(key, matches[0]);
+      }
+    });
+
+    return { exactMap, normMap, uniqueNumericMap };
   }, [students]);
 
   const studentsWithPhotoNoCount = useMemo(
@@ -104,8 +159,6 @@ export const BulkPhotoImportModal = ({
     students.forEach((s) => map.set(String(s.id), s));
     return map;
   }, [students]);
-
-  if (!isOpen) return null;
 
   const findStudentMatch = (stem) => {
     const clean = (stem || '').trim();
@@ -120,8 +173,37 @@ export const BulkPhotoImportModal = ({
       if (normHit) return { student: normHit, matchType: 'normalized' };
     }
 
+    const numKey = stripLeadingZerosIfNumeric(clean);
+    if (numKey) {
+      const numHit = studentLookup.uniqueNumericMap.get(numKey);
+      if (numHit) return { student: numHit, matchType: 'normalized' };
+    }
+
     return { student: null, matchType: 'unmatched' };
   };
+
+  useEffect(() => {
+    if (students.length === 0) return;
+    setPhotoItems((prev) => {
+      let changed = false;
+      const updated = prev.map((item) => {
+        if (item.validationError || item.matchedStudentId || item.matchType === 'manual-cleared') {
+          return item;
+        }
+        const { student, matchType } = findStudentMatch(item.detectedPhotoNo);
+        if (!student) return item;
+        changed = true;
+        return {
+          ...item,
+          matchedStudentId: String(student.id),
+          matchType,
+        };
+      });
+      return changed ? updated : prev;
+    });
+  }, [students, studentLookup]);
+
+  if (!isOpen) return null;
 
   const processSelectedFiles = (fileList) => {
     if (!fileList || fileList.length === 0) return;
@@ -140,7 +222,17 @@ export const BulkPhotoImportModal = ({
 
     const newItems = imageFiles.map((file, idx) => {
       const stem = extractStem(file.name);
-      const { student, matchType } = findStudentMatch(stem);
+      let validationError = '';
+      if (!ALLOWED_PHOTO_EXT_RE.test(file.name)) {
+        validationError = 'Unsupported format (use JPG, PNG, WEBP, GIF, BMP)';
+      } else if (file.size > MAX_PHOTO_BYTES) {
+        validationError = `File size ${(file.size / (1024 * 1024)).toFixed(1)}MB exceeds 5MB limit`;
+      }
+
+      const { student, matchType } = validationError
+        ? { student: null, matchType: 'unmatched' }
+        : findStudentMatch(stem);
+
       return {
         id: `${Date.now()}-${idx}-${file.name}`,
         file,
@@ -149,6 +241,7 @@ export const BulkPhotoImportModal = ({
         detectedPhotoNo: stem,
         matchedStudentId: student ? String(student.id) : '',
         matchType,
+        validationError,
       };
     });
 
@@ -176,7 +269,7 @@ export const BulkPhotoImportModal = ({
           ? {
               ...item,
               matchedStudentId: studentId,
-              matchType: studentId ? 'manual' : 'unmatched',
+              matchType: studentId ? 'manual' : 'manual-cleared',
             }
           : item
       )
@@ -196,8 +289,8 @@ export const BulkPhotoImportModal = ({
     if (folderInputRef.current) folderInputRef.current.value = '';
   };
 
-  const matchedItems = photoItems.filter((item) => !!item.matchedStudentId);
-  const unmatchedItems = photoItems.filter((item) => !item.matchedStudentId);
+  const matchedItems = photoItems.filter((item) => !!item.matchedStudentId && !item.validationError);
+  const unmatchedItems = photoItems.filter((item) => !item.matchedStudentId || !!item.validationError);
 
   const visibleItems =
     filterTab === 'matched'
@@ -206,9 +299,29 @@ export const BulkPhotoImportModal = ({
       ? unmatchedItems
       : photoItems;
 
+  const uploadBatchRequest = async (batch) => {
+    const formData = new FormData();
+    if (school?.id) {
+      formData.append('school_id', school.id);
+    }
+
+    const mappings = batch.map((item, idx) => ({
+      index: idx,
+      student_id: Number(item.matchedStudentId),
+      photo_number: item.detectedPhotoNo,
+    }));
+    formData.append('mappings', JSON.stringify(mappings));
+
+    batch.forEach((item) => {
+      formData.append('photos', item.file, item.filename);
+    });
+
+    return adminApi.bulkImportStudentPhotos(formData);
+  };
+
   const handleUploadPhotos = async () => {
     if (matchedItems.length === 0) {
-      setUploadError('No matched photos to upload. Rename files to match student Photo No. or assign students manually.');
+      setUploadError('No valid matched photos to upload. Rename files to match student Photo No. or assign students manually.');
       return;
     }
 
@@ -216,49 +329,84 @@ export const BulkPhotoImportModal = ({
     setUploadError('');
     setUploadProgress({ current: 0, total: matchedItems.length });
 
-    const BATCH_SIZE = 20;
-    let totalUpdated = 0;
+    const batches = chunkPhotoBatches(matchedItems);
+    const updatedStudentIds = new Set();
     const allMatched = [];
-    const allUnmatched = [];
+    const allFailures = photoItems
+      .filter((item) => !!item.validationError)
+      .map((item) => ({ filename: item.filename, reason: item.validationError }));
+
+    let processedCount = 0;
+
+    const recordSuccessResponse = (data) => {
+      if (Array.isArray(data?.matched)) {
+        data.matched.forEach((m) => {
+          allMatched.push(m);
+          if (m?.student_id) updatedStudentIds.add(m.student_id);
+        });
+      }
+      if (Array.isArray(data?.unmatched)) {
+        data.unmatched.forEach((u) => {
+          allFailures.push({
+            filename: u?.filename || 'Unknown file',
+            reason: u?.reason || 'Rejected by server',
+          });
+        });
+      }
+    };
 
     try {
-      for (let start = 0; start < matchedItems.length; start += BATCH_SIZE) {
-        const batch = matchedItems.slice(start, start + BATCH_SIZE);
-        const formData = new FormData();
-        formData.append('school_id', school.id);
-
-        const mappings = batch.map((item, idx) => ({
-          index: idx,
-          student_id: Number(item.matchedStudentId),
-          photo_number: item.detectedPhotoNo,
-        }));
-        formData.append('mappings', JSON.stringify(mappings));
-
-        batch.forEach((item) => {
-          formData.append('photos', item.file, item.filename);
-        });
-
-        const res = await adminApi.bulkImportStudentPhotos(formData);
-        totalUpdated += res.data?.updated_count || 0;
-        if (Array.isArray(res.data?.matched)) allMatched.push(...res.data.matched);
-        if (Array.isArray(res.data?.unmatched)) allUnmatched.push(...res.data.unmatched);
-
-        setUploadProgress({
-          current: Math.min(start + batch.length, matchedItems.length),
-          total: matchedItems.length,
-        });
+      for (const batch of batches) {
+        try {
+          const res = await uploadBatchRequest(batch);
+          recordSuccessResponse(res.data);
+          processedCount += batch.length;
+          setUploadProgress({ current: processedCount, total: matchedItems.length });
+        } catch (batchErr) {
+          if (batch.length > 1) {
+            // Retry individually so one problematic photo never drops the rest of the batch
+            for (const singleItem of batch) {
+              try {
+                const singleRes = await uploadBatchRequest([singleItem]);
+                recordSuccessResponse(singleRes.data);
+              } catch (singleErr) {
+                const reason =
+                  singleErr.response?.data?.detail ||
+                  singleErr.response?.data?.error ||
+                  singleErr.message ||
+                  'Upload failed';
+                allFailures.push({
+                  filename: singleItem.filename,
+                  reason: Array.isArray(reason) ? reason.join(' ') : String(reason),
+                });
+              } finally {
+                processedCount += 1;
+                setUploadProgress({ current: processedCount, total: matchedItems.length });
+              }
+            }
+          } else {
+            const reason =
+              batchErr.response?.data?.detail ||
+              batchErr.response?.data?.error ||
+              batchErr.message ||
+              'Upload failed';
+            allFailures.push({
+              filename: batch[0].filename,
+              reason: Array.isArray(reason) ? reason.join(' ') : String(reason),
+            });
+            processedCount += 1;
+            setUploadProgress({ current: processedCount, total: matchedItems.length });
+          }
+        }
       }
 
+      const unmappedCount = photoItems.filter((item) => !item.matchedStudentId && !item.validationError).length;
       setUploadResult({
-        updated_count: totalUpdated,
+        updated_count: updatedStudentIds.size,
         matched: allMatched,
-        unmatched_skipped: unmatchedItems.length + allUnmatched.length,
+        failed_items: allFailures,
+        unmatched_skipped: unmappedCount + allFailures.length,
       });
-
-      if (onImportComplete) {
-        await onImportComplete();
-      }
-      await loadSchoolStudents();
     } catch (err) {
       const msg =
         err.response?.data?.detail ||
@@ -267,6 +415,12 @@ export const BulkPhotoImportModal = ({
         'Failed to upload student photos.';
       setUploadError(Array.isArray(msg) ? msg.join(' ') : String(msg));
     } finally {
+      if (updatedStudentIds.size > 0) {
+        if (onImportComplete) {
+          await onImportComplete();
+        }
+        await loadSchoolStudents();
+      }
       setUploading(false);
     }
   };
@@ -386,10 +540,37 @@ export const BulkPhotoImportModal = ({
                   <div style={{ fontSize: '1.45rem', fontWeight: '800', color: '#10b981' }}>{uploadResult.updated_count}</div>
                 </div>
                 <div style={{ background: 'var(--bg-card)', padding: '0.75rem 1.25rem', borderRadius: '10px', border: '1px solid var(--border-color)', minWidth: '140px' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Unmatched Skipped</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Unmatched / Failed</div>
                   <div style={{ fontSize: '1.45rem', fontWeight: '800', color: '#f59e0b' }}>{uploadResult.unmatched_skipped}</div>
                 </div>
               </div>
+
+              {Array.isArray(uploadResult.failed_items) && uploadResult.failed_items.length > 0 && (
+                <div
+                  style={{
+                    textAlign: 'left',
+                    maxWidth: '640px',
+                    margin: '0 auto 1.5rem auto',
+                    padding: '0.85rem 1rem',
+                    borderRadius: '10px',
+                    background: 'rgba(245, 158, 11, 0.1)',
+                    border: '1px solid rgba(245, 158, 11, 0.35)',
+                    fontSize: '0.8rem',
+                    color: '#d97706',
+                    maxHeight: '150px',
+                    overflowY: 'auto',
+                  }}
+                >
+                  <div style={{ fontWeight: '700', marginBottom: '0.35rem' }}>
+                    Skipped / Failed Files ({uploadResult.failed_items.length}):
+                  </div>
+                  {uploadResult.failed_items.map((f, i) => (
+                    <div key={i}>
+                      <strong>{f.filename}</strong>: {f.reason}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-secondary" onClick={handleReset}>
@@ -584,7 +765,13 @@ export const BulkPhotoImportModal = ({
                             padding: '0.7rem',
                             borderRadius: '10px',
                             background: 'var(--bg-card)',
-                            border: `1px solid ${matchedStudent ? 'rgba(16, 185, 129, 0.45)' : 'rgba(245, 158, 11, 0.4)'}`,
+                            border: `1px solid ${
+                              item.validationError
+                                ? 'rgba(244, 63, 94, 0.5)'
+                                : matchedStudent
+                                ? 'rgba(16, 185, 129, 0.45)'
+                                : 'rgba(245, 158, 11, 0.4)'
+                            }`,
                             alignItems: 'flex-start',
                             position: 'relative',
                           }}
@@ -622,7 +809,21 @@ export const BulkPhotoImportModal = ({
                               File Photo No: <code style={{ fontWeight: '700' }}>{item.detectedPhotoNo || 'N/A'}</code>
                             </div>
 
-                            {matchedStudent ? (
+                            {item.validationError ? (
+                              <div
+                                style={{
+                                  marginTop: '0.35rem',
+                                  padding: '0.3rem 0.45rem',
+                                  borderRadius: '6px',
+                                  background: 'rgba(244, 63, 94, 0.12)',
+                                  fontSize: '0.7rem',
+                                  color: '#fb7185',
+                                  fontWeight: '600',
+                                }}
+                              >
+                                ✕ {item.validationError}
+                              </div>
+                            ) : matchedStudent ? (
                               <div
                                 style={{
                                   marginTop: '0.35rem',

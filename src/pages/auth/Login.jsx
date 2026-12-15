@@ -2,19 +2,14 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { ThemeSelector } from '../../components/ThemeSelector';
+import { LoginHeroScene } from '../../components/LoginHeroScene';
 import {
   IdCard,
-  ShieldCheck,
-  School,
-  BookOpen,
-  ArrowRight,
   AlertCircle,
   Eye,
   EyeOff,
   CheckCircle2,
   LogOut,
-  User,
-  Lock,
 } from 'lucide-react';
 
 export const Login = () => {
@@ -23,15 +18,14 @@ export const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [authenticatingRole, setAuthenticatingRole] = useState(null);
 
-  const { login, logout, user, isAuthenticated } = useAuth();
+  const { login, logout, user, isAuthenticated, siteLogo } = useAuth();
   const navigate = useNavigate();
 
   const getDashboardPath = (userRole) => {
     if (userRole === 'admin') return '/admin/dashboard';
     if (userRole === 'school') return '/school/dashboard';
-    if (userRole === 'teacher') return '/teacher/dashboard';
+    if (userRole === 'teacher') return '/teacher/students';
     return '/';
   };
 
@@ -45,7 +39,6 @@ export const Login = () => {
 
     const res = await login(u, p);
     setLoading(false);
-    setAuthenticatingRole(null);
 
     if (res.success) {
       const destination = getDashboardPath(res.user?.role);
@@ -60,80 +53,60 @@ export const Login = () => {
     await executeLogin(username, password);
   };
 
-  const handleQuickKeycardLogin = async (roleName, u, p) => {
-    setUsername(u);
-    setPassword(p);
-    setAuthenticatingRole(roleName);
-    await executeLogin(u, p);
-  };
-
-  const keycards = [
-    {
-      role: 'admin',
-      title: 'Super Admin',
-      username: 'admin',
-      password: 'admin123',
-      icon: ShieldCheck,
-      variant: 'admin',
-    },
-    {
-      role: 'school',
-      title: 'School Admin',
-      username: 'school_sch001',
-      password: 'school123',
-      icon: School,
-      variant: 'school',
-    },
-    {
-      role: 'teacher',
-      title: 'Teacher',
-      username: 'teacher_sarah',
-      password: 'teacher123',
-      icon: BookOpen,
-      variant: 'teacher',
-    },
-  ];
-
   return (
-    <div className="id-theme-bg id-login-shell">
-      {/* Top-Right ID Card Theme & Mode Controls */}
+    <div className="split-login-shell">
       <div className="login-top-bar">
         <ThemeSelector />
       </div>
 
-      <div className="id-login-wrapper">
-        {/* Physical Lanyard & Brushed Metal Clasp */}
-        <div className="id-lanyard-assembly" aria-hidden="true">
-          <div className="lanyard-strap" />
-          <div className="metallic-clip">
-            <div className="metallic-clip-pin" />
+      <div className="split-login-card">
+        <div className="split-login-glow-tr" aria-hidden="true" />
+        <div className="split-login-glow-bl" aria-hidden="true" />
+
+        {/* Left Blue Illustration & Animated Storyboard Panel */}
+        <div className="split-login-hero">
+          <div className="split-hero-copy">
+            <h2 className="split-hero-heading">
+              Simplify
+              <br />
+              management with
+              <br />
+              our dashboard
+            </h2>
+            <p className="split-hero-subtext">
+              Manage schools, students &amp; smart ID cards effortlessly with TechRavisha
+            </p>
           </div>
+
+          <LoginHeroScene />
         </div>
 
-        {/* Premium Laminated PVC Smart ID Access Card */}
-        <div className="id-pass-card">
-          {/* Card Header Strip with Punch Slot */}
-          <div className="id-pass-header">
-            <div className="id-pass-punch-slot" aria-hidden="true" />
-
-            <div className="id-pass-header-row">
-              <div className="id-pass-brand">
-                <div className="id-pass-brand-logo">
-                  <IdCard size={18} />
-                </div>
-                <div className="id-pass-brand-text">
-                  <div className="id-pass-brand-title">
-                    Tech<span className="id-pass-brand-accent">Ravisha</span>
-                  </div>
-                  <div className="id-pass-brand-sub">Identity &amp; Access Pass</div>
-                </div>
+        {/* Right Clean Login Form Panel */}
+        <div className="split-login-form-pane">
+          <div className="split-login-form-inner">
+            <div className="split-brand-row">
+              <div
+                className="split-brand-badge"
+                style={siteLogo ? { background: '#ffffff', padding: '3px', overflow: 'hidden' } : undefined}
+              >
+                {siteLogo ? (
+                  <img
+                    src={siteLogo}
+                    alt="TechRavisha Logo"
+                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                  />
+                ) : (
+                  <IdCard size={20} />
+                )}
               </div>
+              <span className="split-brand-name">TechRavisha</span>
             </div>
-          </div>
 
-          {/* Card Interior Content */}
-          <div className="id-pass-body">
-            {/* Active Session Banner if already logged in */}
+            <div className="split-form-heading">
+              <h1 className="split-welcome-title">Welcome Back</h1>
+              <p className="split-welcome-subtitle">Please login to your account</p>
+            </div>
+
             {isAuthenticated && user && (
               <div className="id-pass-session-banner">
                 <div className="id-pass-session-info">
@@ -163,13 +136,6 @@ export const Login = () => {
               </div>
             )}
 
-            <div className="id-pass-heading">
-              <h1 className="id-pass-title">Access Authorization</h1>
-              <p className="id-pass-subtitle">
-                Enter your operator credentials or tap an instant keycard
-              </p>
-            </div>
-
             {error && (
               <div className="login-error-banner" role="alert">
                 <AlertCircle size={16} style={{ flexShrink: 0 }} />
@@ -177,40 +143,32 @@ export const Login = () => {
               </div>
             )}
 
-            <form onSubmit={handleFormSubmit} className="id-pass-form">
-              <div className="form-group id-pass-field">
-                <label className="id-pass-label" htmlFor="login-username">
-                  Operator ID / Username
-                </label>
-                <div className="login-input-wrap">
-                  <User size={16} className="login-input-icon" />
-                  <input
-                    id="login-username"
-                    type="text"
-                    className="login-input"
-                    placeholder="e.g. admin or school_sch001"
-                    value={username}
-                    onChange={(e) => {
-                      setUsername(e.target.value);
-                      if (error) setError('');
-                    }}
-                    autoComplete="username"
-                    required
-                  />
-                </div>
+            <form onSubmit={handleFormSubmit} className="split-login-form">
+              <div className="split-field">
+                <input
+                  id="login-username"
+                  type="text"
+                  className="split-input"
+                  placeholder="Username or Email"
+                  aria-label="Username or Email"
+                  value={username}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    if (error) setError('');
+                  }}
+                  autoComplete="username"
+                  required
+                />
               </div>
 
-              <div className="form-group id-pass-field">
-                <label className="id-pass-label" htmlFor="login-password">
-                  Access PIN / Password
-                </label>
-                <div className="login-input-wrap">
-                  <Lock size={16} className="login-input-icon" />
+              <div className="split-field">
+                <div className="split-input-wrap">
                   <input
                     id="login-password"
                     type={showPassword ? 'text' : 'password'}
-                    className="login-input"
-                    placeholder="Enter password (e.g. admin123)"
+                    className="split-input split-input-password"
+                    placeholder="Password"
+                    aria-label="Password"
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
@@ -222,69 +180,23 @@ export const Login = () => {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="login-password-toggle"
+                    className="split-password-toggle"
                     title={showPassword ? 'Hide password' : 'Show password'}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
                 </div>
               </div>
 
               <button
                 type="submit"
-                className="btn btn-primary id-pass-submit-btn"
+                className="split-submit-btn"
                 disabled={loading}
               >
-                {loading && !authenticatingRole ? (
-                  'Scanning Credentials...'
-                ) : (
-                  <>
-                    <span>Authorize Pass</span>
-                    <ArrowRight size={16} />
-                  </>
-                )}
+                {loading ? 'Signing in...' : 'Login'}
               </button>
             </form>
-
-            {/* Quick Keycards */}
-            <div className="id-keycards-section">
-              <div className="id-keycards-header">
-                <span className="id-keycards-title">One-Click Instant Keycards</span>
-                <span className="id-keycards-hint">Tap to Login</span>
-              </div>
-
-              <div className="id-keycards-grid">
-                {keycards.map((kc) => {
-                  const Icon = kc.icon;
-                  const isAuth = authenticatingRole === kc.role;
-                  return (
-                    <button
-                      key={kc.role}
-                      type="button"
-                      className={`id-keycard id-keycard-${kc.variant} ${isAuth ? 'authenticating' : ''}`}
-                      onClick={() => handleQuickKeycardLogin(kc.role, kc.username, kc.password)}
-                      disabled={loading}
-                    >
-                      <span className="id-keycard-strip" aria-hidden="true" />
-                      <div className="id-keycard-icon">
-                        <Icon size={16} />
-                      </div>
-                      <div className="id-keycard-meta">
-                        <span className="id-keycard-title">{kc.title}</span>
-                        <span className="id-keycard-sub">{kc.password}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {authenticatingRole && (
-                <div className="login-authenticating-status">
-                  Authorizing {authenticatingRole} pass...
-                </div>
-              )}
-            </div>
           </div>
         </div>
       </div>

@@ -1,6 +1,54 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { fillSvgPlaceholders, resolveStudentFieldValue } from '../utils/svgTemplateParser';
 
+const DETAIL_LIGHT_GUARD_KEYS = new Set([
+  'father_name',
+  'mother_name',
+  'dob',
+  'blood_group',
+  'emergency_contact',
+  'address',
+  'admission_number',
+  'photo_number',
+  'email',
+  'qualification',
+  'joining_date',
+]);
+
+function parseRgbColor(colorStr) {
+  const s = String(colorStr || '').trim().toLowerCase();
+  if (!s) return null;
+  if (s.startsWith('#')) {
+    let hex = s.slice(1);
+    if (hex.length === 3) {
+      hex = hex.split('').map((c) => c + c).join('');
+    }
+    if (hex.length === 6 && /^[0-9a-f]{6}$/i.test(hex)) {
+      return [
+        parseInt(hex.slice(0, 2), 16),
+        parseInt(hex.slice(2, 4), 16),
+        parseInt(hex.slice(4, 6), 16),
+      ];
+    }
+  }
+  const m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(s);
+  if (m) {
+    return [Number(m[1]), Number(m[2]), Number(m[3])];
+  }
+  if (s === 'white') return [255, 255, 255];
+  return null;
+}
+
+function getLuminance(rgb) {
+  if (!rgb) return 0;
+  return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+}
+
+function isVeryLightColor(colorStr) {
+  const rgb = parseRgbColor(colorStr);
+  return rgb ? getLuminance(rgb) >= 225 : false;
+}
+
 /**
  * Renders an uploaded SVG or raster (PNG/JPG/WEBP) ID card template for one side,
  * automatically filling the student's photo and detected text fields proportionally.
@@ -50,6 +98,63 @@ export const TemplateCardRenderer = ({
   const photoBox = mapping.photoBox || null;
 
   const [dragState, setDragState] = useState(null);
+  const [bgCanvasSampler, setBgCanvasSampler] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!bgUrl || filledSvg) {
+      setBgCanvasSampler(null);
+      return undefined;
+    }
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (cancelled) return;
+      try {
+        const w = Math.min(360, img.naturalWidth || 360);
+        const h = Math.max(1, Math.round((w * (img.naturalHeight || 540)) / (img.naturalWidth || 360)));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, w, h);
+        // Probe once to confirm CORS allows reading pixels
+        ctx.getImageData(0, 0, 1, 1);
+        setBgCanvasSampler(() => (xPct, yPct) => {
+          try {
+            const px = Math.max(0, Math.min(w - 1, Math.round((Number(xPct) / 100) * w)));
+            const py = Math.max(0, Math.min(h - 1, Math.round((Number(yPct) / 100) * h)));
+            const patch = ctx.getImageData(
+              Math.max(0, px - 2),
+              Math.max(0, py - 2),
+              Math.min(12, w - Math.max(0, px - 2)),
+              Math.min(6, h - Math.max(0, py - 2))
+            ).data;
+            let totalLum = 0;
+            let count = 0;
+            for (let i = 0; i < patch.length; i += 4) {
+              totalLum += 0.299 * patch[i] + 0.587 * patch[i + 1] + 0.114 * patch[i + 2];
+              count += 1;
+            }
+            return count > 0 ? totalLum / count : null;
+          } catch {
+            return null;
+          }
+        });
+      } catch {
+        setBgCanvasSampler(null);
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) setBgCanvasSampler(null);
+    };
+    img.src = bgUrl;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bgUrl, filledSvg]);
 
   useEffect(() => {
     if (!dragState || !interactive) return undefined;
@@ -232,6 +337,26 @@ export const TemplateCardRenderer = ({
         const fontSizePx = Math.max(9, Number(((cardHeight * (field.fontSizePct || 2.8)) / 100).toFixed(1)));
         const isSelected = interactive && selectedId === field.id;
 
+        let resolvedValueColor = field.color || '#111827';
+        if (isVeryLightColor(resolvedValueColor)) {
+          const bgLum = bgCanvasSampler ? bgCanvasSampler(field.xPct, field.yPct) : null;
+          if (bgLum !== null) {
+            if (bgLum > 175) resolvedValueColor = '#111827';
+          } else if (DETAIL_LIGHT_GUARD_KEYS.has(field.fieldKey)) {
+            resolvedValueColor = '#111827';
+          }
+        }
+
+        let resolvedLabelColor = field.labelColor || resolvedValueColor;
+        if (field.labelColor && isVeryLightColor(resolvedLabelColor)) {
+          const bgLum = bgCanvasSampler ? bgCanvasSampler(field.xPct, field.yPct) : null;
+          if (bgLum !== null) {
+            if (bgLum > 175) resolvedLabelColor = '#111827';
+          } else if (DETAIL_LIGHT_GUARD_KEYS.has(field.fieldKey)) {
+            resolvedLabelColor = '#111827';
+          }
+        }
+
         return (
           <div
             key={field.id}
@@ -256,7 +381,7 @@ export const TemplateCardRenderer = ({
               fontSize: `${fontSizePx}px`,
               lineHeight: 1.25,
               fontWeight: field.fontWeight || 700,
-              color: field.color || '#111827',
+              color: resolvedValueColor,
               textAlign: field.align || 'left',
               zIndex: isSelected ? 6 : 4,
               cursor: interactive ? 'grab' : 'default',
@@ -268,10 +393,23 @@ export const TemplateCardRenderer = ({
               background: isSelected ? 'rgba(79, 70, 229, 0.08)' : 'transparent',
               borderRadius: '3px',
               padding: interactive ? '1px 3px' : 0,
+              minWidth: interactive && !displayValue ? '28px' : undefined,
+              minHeight: interactive && !displayValue ? '1.25em' : undefined,
               wordBreak: 'break-word',
             }}
           >
-            {displayValue || `[${field.label}]`}
+            {field.showLabel && field.label ? (
+              <>
+                <span style={{ color: resolvedLabelColor, marginRight: '4px' }}>
+                  {field.label}:
+                </span>
+                <span style={{ color: resolvedValueColor }}>
+                  {displayValue}
+                </span>
+              </>
+            ) : (
+              displayValue
+            )}
           </div>
         );
       })}

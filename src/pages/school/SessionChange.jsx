@@ -18,7 +18,9 @@ export const SessionChange = () => {
 
   const [selectedStudentIds, setSelectedStudentIds] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [activatingSession, setActivatingSession] = useState(false);
   const [resultMessage, setResultMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
   const [loading, setLoading] = useState(true);
 
   // Quick session creation state
@@ -91,6 +93,7 @@ export const SessionChange = () => {
       }
     } catch (err) {
       console.error('Failed to load session rollover metadata:', err);
+      setErrorMessage('Failed to load academic sessions or class roster.');
     } finally {
       setLoading(false);
     }
@@ -98,8 +101,9 @@ export const SessionChange = () => {
 
   const handleSourceSessionChange = (newSourceSessionId) => {
     setSourceSession(newSourceSessionId);
+    setSelectedStudentIds([]);
     // If target session is now the same as source session, switch target session
-    if (String(targetSession) === String(newSourceSessionId)) {
+    if (newSourceSessionId && newSourceSessionId !== '__UNASSIGNED__' && String(targetSession) === String(newSourceSessionId)) {
       const nextSes = sessions.find((s) => !s.is_active && String(s.id) !== String(newSourceSessionId));
       setTargetSession(nextSes ? nextSes.id : '');
     }
@@ -107,6 +111,7 @@ export const SessionChange = () => {
 
   const handleSourceClassChange = (newClassId) => {
     setSourceClass(newClassId);
+    setSelectedStudentIds([]);
     // Auto-advance target class to next grade level if available
     const currentIdx = classes.findIndex((c) => String(c.id) === String(newClassId));
     if (currentIdx !== -1 && currentIdx + 1 < classes.length) {
@@ -120,10 +125,11 @@ export const SessionChange = () => {
 
   const handleCreateSession = async (nameToCreate) => {
     if (!nameToCreate || !nameToCreate.trim()) {
-      alert('Please enter a valid session name (e.g. 2026-2027)');
+      setErrorMessage('Please enter a valid session name (e.g. 2026-2027).');
       return;
     }
     setCreatingSession(true);
+    setErrorMessage('');
     try {
       const res = await schoolApi.createSession({
         name: nameToCreate.trim(),
@@ -135,18 +141,42 @@ export const SessionChange = () => {
       setIsCustomSessionOpen(false);
       setCustomSessionName('');
     } catch (err) {
-      alert('Failed to create session: ' + (err.response?.data?.detail || err.message));
+      setErrorMessage('Failed to create session: ' + (err.response?.data?.name?.[0] || err.response?.data?.detail || err.message));
     } finally {
       setCreatingSession(false);
     }
   };
 
+  const handleActivateTargetSession = async (sessionIdToActivate) => {
+    if (!sessionIdToActivate || sessionIdToActivate === '__UNASSIGNED__') return;
+    setActivatingSession(true);
+    setErrorMessage('');
+    setResultMessage('');
+    try {
+      const res = await schoolApi.activateSession(sessionIdToActivate);
+      setResultMessage(res.data?.message || 'Active academic session updated.');
+      await fetchMetadata();
+    } catch (err) {
+      setErrorMessage(err.response?.data?.detail || 'Failed to activate academic session.');
+    } finally {
+      setActivatingSession(false);
+    }
+  };
+
   // Eligible students in source session and class
   const eligibleStudents = allStudents.filter((s) => {
-    const matchSession = !sourceSession || String(s.current_session) === String(sourceSession);
+    const matchSession =
+      !sourceSession ||
+      (sourceSession === '__UNASSIGNED__'
+        ? !s.current_session
+        : String(s.current_session) === String(sourceSession));
     const matchClass = !sourceClass || String(s.current_class) === String(sourceClass);
     return matchSession && matchClass;
   });
+
+  const targetClassSections = sections.filter(
+    (sec) => !targetClass || String(sec.class_level) === String(targetClass)
+  );
 
   const handleSelectAll = (e) => {
     if (e.target.checked) {
@@ -166,12 +196,13 @@ export const SessionChange = () => {
 
   const handlePromote = async (e) => {
     e.preventDefault();
+    setErrorMessage('');
     if (selectedStudentIds.length === 0) {
-      alert('Please select at least one student to promote.');
+      setErrorMessage('Please select at least one student to promote.');
       return;
     }
-    if (!targetSession || !targetClass || !targetSection) {
-      alert('Please specify target session, class, and section.');
+    if (!targetSession || !targetClass || (targetClassSections.length > 0 && !targetSection)) {
+      setErrorMessage('Please specify target session, class, and section (if sections exist).');
       return;
     }
 
@@ -182,7 +213,7 @@ export const SessionChange = () => {
         student_ids: selectedStudentIds,
         target_session_id: Number(targetSession),
         target_class_id: Number(targetClass),
-        target_section_id: Number(targetSection),
+        target_section_id: targetSection ? Number(targetSection) : null,
       });
       setResultMessage(res.data.message);
       setSelectedStudentIds([]);
@@ -190,7 +221,7 @@ export const SessionChange = () => {
       const stuRes = await schoolApi.getStudents();
       setAllStudents(stuRes.data.results || stuRes.data);
     } catch (err) {
-      alert('Session promotion failed: ' + (err.response?.data?.detail || err.message));
+      setErrorMessage('Session promotion failed: ' + (err.response?.data?.detail || err.message));
     } finally {
       setSubmitting(false);
     }
@@ -242,11 +273,25 @@ export const SessionChange = () => {
         </div>
       </div>
 
+      {errorMessage && (
+        <div
+          className="badge-inactive"
+          style={{
+            padding: '0.85rem 1.15rem',
+            borderRadius: 'var(--radius-md)',
+            marginBottom: '1.25rem',
+            fontSize: '0.875rem',
+          }}
+        >
+          {errorMessage}
+        </div>
+      )}
+
       {resultMessage && (
         <div style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#34d399', padding: '1rem 1.25rem', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
           <CheckCircle2 size={20} />
           <div>
-            <div style={{ fontWeight: '700' }}>Rollover Completed</div>
+            <div style={{ fontWeight: '700' }}>Action Completed</div>
             <div style={{ fontSize: '0.875rem' }}>{resultMessage}</div>
           </div>
         </div>
@@ -267,6 +312,8 @@ export const SessionChange = () => {
                 value={sourceSession}
                 onChange={(e) => handleSourceSessionChange(e.target.value)}
               >
+                <option value="">All Sessions</option>
+                <option value="__UNASSIGNED__">Unassigned / No Session</option>
                 {sessions.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name} {s.is_active ? '(Active)' : ''}
@@ -281,6 +328,7 @@ export const SessionChange = () => {
                 value={sourceClass}
                 onChange={(e) => handleSourceClassChange(e.target.value)}
               >
+                <option value="">All Classes</option>
                 {classes.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -336,18 +384,35 @@ export const SessionChange = () => {
               >
                 <option value="">Select Target Session...</option>
                 {sessions
-                  .filter((s) => !s.is_active && String(s.id) !== String(sourceSession))
+                  .filter(
+                    (s) =>
+                      !sourceSession ||
+                      sourceSession === '__UNASSIGNED__' ||
+                      String(s.id) !== String(sourceSession)
+                  )
                   .map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.name}
+                      {s.name} {s.is_active ? '(Active)' : ''}
                     </option>
                   ))}
                 {suggestedNextName && !sessions.some((s) => s.name === suggestedNextName && !s.is_active) && (
                   <option value="__CREATE_NEXT__" style={{ color: '#4f46e5', fontWeight: 'bold' }}>
-                    + Create & Select Next Session ({suggestedNextName})
+                    + Create &amp; Select Next Session ({suggestedNextName})
                   </option>
                 )}
               </select>
+
+              {targetSession && !sessions.find((s) => String(s.id) === String(targetSession))?.is_active && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{ marginTop: '0.45rem', fontSize: '0.76rem', width: '100%', justifyContent: 'center' }}
+                  onClick={() => handleActivateTargetSession(targetSession)}
+                  disabled={activatingSession}
+                >
+                  {activatingSession ? 'Activating...' : 'Set Target Session as Active Term'}
+                </button>
+              )}
 
               {/* Quick helper button if next session is not yet registered */}
               {suggestedNextName && !sessions.some((s) => s.name === suggestedNextName && !s.is_active) && !isCustomSessionOpen && (
@@ -427,21 +492,24 @@ export const SessionChange = () => {
               </select>
             </div>
             <div className="form-group form-grid-full" style={{ marginBottom: 0 }}>
-              <label className="form-label">Target Section *</label>
+              <label className="form-label">
+                Target Section {targetClassSections.length > 0 ? '*' : '(Optional — No sections in class)'}
+              </label>
               <select
                 className="form-control"
                 value={targetSection}
                 onChange={(e) => setTargetSection(e.target.value)}
-                required
+                required={targetClassSections.length > 0}
+                disabled={targetClassSections.length === 0}
               >
-                <option value="">Select Section...</option>
-                {sections
-                  .filter((sec) => !targetClass || String(sec.class_level) === String(targetClass))
-                  .map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.class_name} - {s.name}
-                    </option>
-                  ))}
+                <option value="">
+                  {targetClassSections.length > 0 ? 'Select Section...' : 'No sections configured for this class'}
+                </option>
+                {targetClassSections.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.class_name} - {s.name}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { adminApi } from '../../api/adminApi';
 import { Table } from '../../components/Table';
 import { Modal } from '../../components/Modal';
+import { DeleteSchoolModal } from '../../components/DeleteSchoolModal';
 import {
   Building2,
   Plus,
@@ -14,43 +15,93 @@ import {
   MapPin,
   Mail,
   Phone,
-  Users,
-  GraduationCap,
-  KeyRound,
   Shield,
+  Trash2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 export const SchoolsList = () => {
+  const getNextSchoolCode = (list = []) => {
+    const used = new Set();
+    let maxNum = 0;
+    (list || []).forEach((s) => {
+      const c = String(s?.code || '').trim();
+      if (!c) return;
+      used.add(c);
+      if (/^\d+$/.test(c)) {
+        const n = parseInt(c, 10);
+        if (n > maxNum) maxNum = n;
+      }
+    });
+    let next = maxNum + 1;
+    while (used.has(String(next))) {
+      next += 1;
+    }
+    return String(next);
+  };
+
   const [schools, setSchools] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState('card'); // 'card' or 'table'
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [codeManuallyEdited, setCodeManuallyEdited] = useState(false);
+  const [schoolToDelete, setSchoolToDelete] = useState(null);
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
   // New School Form State
   const [formData, setFormData] = useState({
     name: '',
+    code: '1',
     email: '',
     phone: '',
     principal_name: '',
     city: '',
     state: '',
-    card_price: 50.00,
+    card_price: 0,
     admin_username: '',
     admin_password: '',
   });
   const [formError, setFormError] = useState('');
+  const [pageError, setPageError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const openAddModal = (list = schools) => {
+    setCodeManuallyEdited(false);
+    setFormError('');
+    setFormData((prev) => ({
+      ...prev,
+      code: getNextSchoolCode(list),
+    }));
+    setIsAddModalOpen(true);
+  };
 
   useEffect(() => {
     fetchSchools();
     if (searchParams.get('add') === 'true') {
-      setIsAddModalOpen(true);
+      openAddModal();
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    if (!isAddModalOpen || codeManuallyEdited) return;
+    const nextCode = getNextSchoolCode(schools);
+    setFormData((prev) => (prev.code === nextCode ? prev : { ...prev, code: nextCode }));
+  }, [isAddModalOpen, schools, codeManuallyEdited]);
+
+  const prefetchSchool = (schoolId, includeStudents = false) => {
+    adminApi.getSchool(schoolId).catch(() => {});
+    if (includeStudents) {
+      adminApi.getSchoolStudents(schoolId).catch(() => {});
+      adminApi.getSchoolClasses(schoolId).catch(() => {});
+      adminApi.getSchoolSections(schoolId).catch(() => {});
+      adminApi.getSchoolSessions(schoolId).catch(() => {});
+    }
+  };
 
   const fetchSchools = async () => {
     try {
@@ -65,12 +116,20 @@ export const SchoolsList = () => {
   };
 
   const handleToggleStatus = async (id) => {
+    setPageError('');
     try {
       await adminApi.toggleSchoolStatus(id);
       fetchSchools();
     } catch (err) {
-      alert('Failed to toggle school status');
+      setPageError(err.response?.data?.detail || 'Failed to update school status.');
     }
+  };
+
+  const handleDeleteSchool = async (targetSchool) => {
+    setPageError('');
+    await adminApi.deleteSchool(targetSchool.id);
+    setSchools((prev) => prev.filter((s) => s.id !== targetSchool.id));
+    setSchoolToDelete(null);
   };
 
   const handleCreateSchool = async (e) => {
@@ -80,23 +139,33 @@ export const SchoolsList = () => {
     try {
       await adminApi.createSchool(formData);
       setIsAddModalOpen(false);
+      setCodeManuallyEdited(false);
       setFormData({
         name: '',
+        code: getNextSchoolCode(schools),
         email: '',
         phone: '',
         principal_name: '',
         city: '',
         state: '',
-        card_price: 50.00,
+        card_price: 0,
         admin_username: '',
         admin_password: '',
       });
       fetchSchools();
     } catch (err) {
-      setFormError(
-        err.response?.data?.detail ||
-        'Error creating school. Please verify inputs.'
-      );
+      const data = err.response?.data;
+      const errMsg =
+        data?.code ||
+        data?.admin_username ||
+        data?.admin_password ||
+        data?.name ||
+        data?.email ||
+        data?.detail ||
+        data?.error ||
+        (data && typeof data === 'object' ? Object.values(data).flat().join(' ') : '') ||
+        'Error creating school. Please verify inputs.';
+      setFormError(Array.isArray(errMsg) ? errMsg.join(' ') : String(errMsg));
     } finally {
       setSubmitting(false);
     }
@@ -168,21 +237,25 @@ export const SchoolsList = () => {
     {
       header: 'Actions',
       render: (row) => (
-        <div style={{ display: 'flex', gap: '0.4rem' }}>
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={() => navigate(`/admin/schools/${row.id}/students`)}
-            title="View Class-Wise Students Roster & Card Status"
-            style={{ color: '#4f46e5', borderColor: 'rgba(79, 70, 229, 0.35)', padding: '0.35rem 0.6rem' }}
-          >
-            <GraduationCap size={14} /> Students
-          </button>
+        <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
           <button
             className="btn btn-secondary btn-sm"
             onClick={() => navigate(`/admin/schools/${row.id}`)}
+            onMouseEnter={() => prefetchSchool(row.id, false)}
+            onFocus={() => prefetchSchool(row.id, false)}
             style={{ padding: '0.35rem 0.6rem' }}
           >
             Details <ArrowUpRight size={13} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            onClick={() => setSchoolToDelete(row)}
+            title="Delete School & All Related Data"
+            aria-label={`Delete ${row.name}`}
+            style={{ padding: '0.35rem 0.55rem' }}
+          >
+            <Trash2 size={14} />
           </button>
         </div>
       ),
@@ -196,7 +269,7 @@ export const SchoolsList = () => {
           <h1 className="page-title">
             <Building2 size={28} color="#4f46e5" /> Schools Directory
           </h1>
-          <p className="page-subtitle">Manage multi-tenant schools, student limits, and administrative access</p>
+          
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
           {/* View Toggle */}
@@ -219,11 +292,29 @@ export const SchoolsList = () => {
             </button>
           </div>
 
-          <button className="btn btn-primary" onClick={() => setIsAddModalOpen(true)}>
+          <button className="btn btn-primary" onClick={() => openAddModal()}>
             <Plus size={16} /> Register New School
           </button>
         </div>
       </div>
+
+      {pageError && (
+        <div
+          className="badge-inactive"
+          style={{
+            padding: '0.75rem 1rem',
+            borderRadius: 'var(--radius-md)',
+            marginBottom: '1rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            fontSize: '0.875rem',
+          }}
+        >
+          <AlertCircle size={16} />
+          <span>{pageError}</span>
+        </div>
+      )}
 
       {/* Filter / Search Bar */}
       <div className="glass-card filter-bar" style={{ padding: '1rem', marginBottom: '1.5rem' }}>
@@ -277,7 +368,9 @@ export const SchoolsList = () => {
                           width: '46px',
                           height: '52px',
                           borderRadius: '8px',
-                          background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(6, 182, 212, 0.2))',
+                          background: school.logo
+                            ? '#ffffff'
+                            : 'linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(6, 182, 212, 0.2))',
                           color: '#818cf8',
                           display: 'flex',
                           alignItems: 'center',
@@ -285,9 +378,19 @@ export const SchoolsList = () => {
                           flexShrink: 0,
                           border: '1.5px solid rgba(79, 70, 229, 0.35)',
                           boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)',
+                          overflow: 'hidden',
+                          padding: school.logo ? '3px' : 0,
                         }}
                       >
-                        <Building2 size={24} />
+                        {school.logo ? (
+                          <img
+                            src={school.logo}
+                            alt={`${school.name} logo`}
+                            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                          />
+                        ) : (
+                          <Building2 size={24} />
+                        )}
                       </div>
                       <div style={{ minWidth: 0 }}>
                         <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
@@ -333,55 +436,28 @@ export const SchoolsList = () => {
                         )}
                       </div>
                     )}
-
-                    <div style={{ display: 'flex', gap: '0.65rem', marginTop: '0.45rem', flexWrap: 'wrap' }}>
-                      <div
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate(`/admin/schools/${school.id}/students`);
-                        }}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.4rem',
-                          fontSize: '0.78rem',
-                          cursor: 'pointer',
-                          padding: '0.35rem 0.65rem',
-                          borderRadius: 'var(--radius-sm)',
-                          background: 'rgba(79, 70, 229, 0.12)',
-                          border: '1px solid rgba(79, 70, 229, 0.3)',
-                          transition: 'all 0.2s ease',
-                        }}
-                        className="school-students-click-pill"
-                        title="Click to view class-wise student roster & card status"
-                      >
-                        <GraduationCap size={15} color="#4f46e5" />
-                        <span><strong style={{ color: 'var(--text-primary)' }}>{school.total_students || 0}</strong> Students <span style={{ color: '#06b6d4' }}>→</span></span>
-                      </div>
-
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.78rem', padding: '0.35rem 0.65rem', background: 'var(--bg-card-subtle)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}>
-                        <Users size={15} color="#06b6d4" />
-                        <span><strong>{school.total_teachers || 0}</strong> Teachers</span>
-                      </div>
-                    </div>
                   </div>
                 </div>
 
                 <div className="entity-card-actions" style={{ display: 'flex', gap: '0.45rem' }}>
                   <button
-                    className="btn btn-primary btn-sm"
-                    style={{ flex: 1, justifyContent: 'center', fontSize: '0.78rem' }}
-                    onClick={() => navigate(`/admin/schools/${school.id}/students`)}
-                    title="View Class-Wise Students Roster & Card Status"
-                  >
-                    <GraduationCap size={14} /> Students Roster
-                  </button>
-                  <button
                     className="btn btn-secondary btn-sm"
                     style={{ flex: 1, justifyContent: 'center', fontSize: '0.78rem' }}
                     onClick={() => navigate(`/admin/schools/${school.id}`)}
+                    onMouseEnter={() => prefetchSchool(school.id, false)}
+                    onFocus={() => prefetchSchool(school.id, false)}
                   >
                     Details <ArrowUpRight size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={() => setSchoolToDelete(school)}
+                    title="Delete School & All Related Data"
+                    aria-label={`Delete ${school.name}`}
+                    style={{ padding: '0.4rem 0.6rem', flexShrink: 0 }}
+                  >
+                    <Trash2 size={14} />
                   </button>
                 </div>
               </div>
@@ -393,9 +469,6 @@ export const SchoolsList = () => {
           columns={columns}
           data={filteredSchools}
           loading={loading}
-          searchQuery={search}
-          onSearchChange={setSearch}
-          searchPlaceholder="Search by school name, code, or city..."
           emptyMessage="No schools found matching your search."
         />
       )}
@@ -448,6 +521,19 @@ export const SchoolsList = () => {
                 />
               </div>
               <div className="form-group">
+                <label className="form-label">School Code</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="1"
+                  value={formData.code}
+                  onChange={(e) => {
+                    setCodeManuallyEdited(true);
+                    setFormData({ ...formData, code: e.target.value });
+                  }}
+                />
+              </div>
+              <div className="form-group">
                 <label className="form-label">Principal / Head Name</label>
                 <input
                   type="text"
@@ -462,7 +548,7 @@ export const SchoolsList = () => {
                 <input
                   type="email"
                   className="form-control"
-                  placeholder="admin@school.com"
+                  placeholder="Enter school email (optional)"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 />
@@ -519,9 +605,28 @@ export const SchoolsList = () => {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Admin Password</label>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                  <label className="form-label" style={{ margin: 0 }}>Admin Password</label>
+                  <button
+                    type="button"
+                    onClick={() => setShowCreatePassword((prev) => !prev)}
+                    style={{
+                      fontSize: '0.75rem',
+                      color: '#818cf8',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.25rem',
+                    }}
+                  >
+                    {showCreatePassword ? <EyeOff size={13} /> : <Eye size={13} />}
+                    <span>{showCreatePassword ? 'Hide' : 'Show'}</span>
+                  </button>
+                </div>
                 <input
-                  type="password"
+                  type={showCreatePassword ? 'text' : 'password'}
                   className="form-control"
                   placeholder="••••••••"
                   value={formData.admin_password}
@@ -541,6 +646,13 @@ export const SchoolsList = () => {
           </div>
         </form>
       </Modal>
+
+      <DeleteSchoolModal
+        isOpen={Boolean(schoolToDelete)}
+        school={schoolToDelete}
+        onClose={() => setSchoolToDelete(null)}
+        onConfirmDelete={handleDeleteSchool}
+      />
     </div>
   );
 };

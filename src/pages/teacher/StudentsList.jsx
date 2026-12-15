@@ -65,8 +65,11 @@ export const TeacherStudentsList = () => {
   });
   const [editPhotoFile, setEditPhotoFile] = useState(null);
   const [editPhotoPreview, setEditPhotoPreview] = useState(null);
+  const [editPhotoRemoved, setEditPhotoRemoved] = useState(false);
+  const [editExtraFields, setEditExtraFields] = useState({});
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editFormError, setEditFormError] = useState('');
+  const [pageError, setPageError] = useState('');
 
   const navigate = useNavigate();
 
@@ -112,10 +115,19 @@ export const TeacherStudentsList = () => {
       current_session: student.current_session || '',
       current_class: student.current_class || '',
       current_section: student.current_section || '',
-      id_card_status: student.id_card_status || 'pending',
+      id_card_status:
+        student.id_card_status === 'printed' || student.id_card_status === 'delivered'
+          ? 'approved'
+          : student.id_card_status || 'pending',
     });
     setEditPhotoFile(null);
     setEditPhotoPreview(student.photo || null);
+    setEditPhotoRemoved(false);
+    setEditExtraFields(
+      student.extra_fields && typeof student.extra_fields === 'object'
+        ? { ...student.extra_fields }
+        : {}
+    );
     setEditFormError('');
     setIsEditModalOpen(true);
   };
@@ -123,30 +135,52 @@ export const TeacherStudentsList = () => {
   const handleUpdateStudent = async (e) => {
     e.preventDefault();
     setEditFormError('');
+    if (!editFormData.first_name.trim()) {
+      setEditFormError('Student first name is required.');
+      return;
+    }
+    if (
+      editFormData.emergency_contact &&
+      editFormData.emergency_contact.replace(/\D/g, '').length < 10
+    ) {
+      setEditFormError('Please enter a valid 10-digit emergency contact phone number.');
+      return;
+    }
+
     setEditSubmitting(true);
 
     try {
       const data = new FormData();
       Object.entries(editFormData).forEach(([key, val]) => {
         if (val !== undefined && val !== null) {
-          data.append(key, val);
+          data.append(key, typeof val === 'string' ? val.trim() : val);
         }
       });
       if (editPhotoFile) {
         data.append('photo', editPhotoFile);
+      } else if (editPhotoRemoved) {
+        data.append('clear_photo', 'true');
+      }
+      if (editExtraFields && Object.keys(editExtraFields).length > 0) {
+        data.append('extra_fields', JSON.stringify(editExtraFields));
       }
 
       await teacherApi.updateStudent(editStudent.id, data);
       setIsEditModalOpen(false);
       setEditStudent(null);
       setEditPhotoFile(null);
+      setEditPhotoRemoved(false);
       fetchData();
     } catch (err) {
+      const errData = err.response?.data;
       setEditFormError(
-        err.response?.data?.admission_number?.[0] ||
-        err.response?.data?.current_section?.[0] ||
-        err.response?.data?.detail ||
-        'Error updating student. Ensure admission number is unique.'
+        errData?.admission_number?.[0] ||
+          errData?.current_section?.[0] ||
+          errData?.id_card_status?.[0] ||
+          errData?.photo?.[0] ||
+          errData?.detail ||
+          (errData && typeof errData === 'object' ? Object.values(errData).flat().join(' ') : '') ||
+          'Error updating student. Ensure inputs are valid.'
       );
     } finally {
       setEditSubmitting(false);
@@ -160,6 +194,7 @@ export const TeacherStudentsList = () => {
 
   const handleUpdateStatus = async (studentId, newStatus) => {
     setUpdatingId(studentId);
+    setPageError('');
     try {
       await teacherApi.updateStudentCardStatus(studentId, newStatus);
       setStudents((prev) =>
@@ -167,7 +202,7 @@ export const TeacherStudentsList = () => {
       );
     } catch (err) {
       console.error('Failed to update student card status:', err);
-      alert('Failed to update status: ' + (err.response?.data?.detail || err.message));
+      setPageError(err.response?.data?.detail || 'Failed to update status.');
     } finally {
       setUpdatingId(null);
     }
@@ -175,6 +210,7 @@ export const TeacherStudentsList = () => {
 
   const handleBulkStatus = async (newStatus) => {
     if (selectedStudentIds.length === 0) return;
+    setPageError('');
     try {
       await teacherApi.bulkStatusUpdate({
         student_ids: selectedStudentIds,
@@ -188,7 +224,7 @@ export const TeacherStudentsList = () => {
       setSelectedStudentIds([]);
     } catch (err) {
       console.error('Failed to bulk update status:', err);
-      alert('Failed to update status: ' + (err.response?.data?.detail || err.message));
+      setPageError(err.response?.data?.detail || 'Failed to update selected student statuses.');
     }
   };
 
@@ -226,6 +262,7 @@ export const TeacherStudentsList = () => {
 
   useEffect(() => {
     setCurrentPage(1);
+    setSelectedStudentIds([]);
   }, [search, selectedClass, selectedSection, selectedStatus]);
 
   const handlePageChange = (nextPage) => {
@@ -305,9 +342,10 @@ export const TeacherStudentsList = () => {
       header: 'Card Status',
       render: (row) => {
         const approved = isStudentApproved(row.id_card_status);
+        const statusKey = (row.id_card_status || 'pending').toLowerCase();
         return (
           <span
-            className={`badge badge-${approved ? 'approved' : 'pending'}`}
+            className={`badge badge-${statusKey}`}
             style={{
               textTransform: 'capitalize',
               display: 'inline-flex',
@@ -319,13 +357,7 @@ export const TeacherStudentsList = () => {
               className={`pulse-dot ${approved ? 'active' : ''}`}
               style={{ width: '5px', height: '5px' }}
             />
-            <span>
-              {row.id_card_status === 'printed' || row.id_card_status === 'delivered'
-                ? row.id_card_status
-                : approved
-                ? 'Approved'
-                : 'Pending'}
-            </span>
+            <span>{row.id_card_status || 'Pending'}</span>
           </span>
         );
       },
@@ -446,6 +478,24 @@ export const TeacherStudentsList = () => {
         </div>
       </div>
 
+      {pageError && (
+        <div
+          className="badge-inactive"
+          style={{
+            padding: '0.75rem 1rem',
+            borderRadius: 'var(--radius-md)',
+            marginBottom: '1rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            fontSize: '0.875rem',
+          }}
+        >
+          <AlertCircle size={16} />
+          <span>{pageError}</span>
+        </div>
+      )}
+
       {/* Filter Row with Responsive Layout */}
       <div className="glass-card filter-bar" style={{ padding: '1rem', marginBottom: '1.5rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
@@ -464,7 +514,10 @@ export const TeacherStudentsList = () => {
         <select
           className="filter-control"
           value={selectedClass}
-          onChange={(e) => setSelectedClass(e.target.value)}
+          onChange={(e) => {
+            setSelectedClass(e.target.value);
+            setSelectedSection('');
+          }}
         >
           <option value="">All Classes</option>
           {classes.map((c) => (
@@ -480,11 +533,13 @@ export const TeacherStudentsList = () => {
           onChange={(e) => setSelectedSection(e.target.value)}
         >
           <option value="">All Sections</option>
-          {sections.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.class_name} - {s.name}
-            </option>
-          ))}
+          {sections
+            .filter((s) => !selectedClass || String(s.class_level) === String(selectedClass))
+            .map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.class_name} - {s.name}
+              </option>
+            ))}
         </select>
 
         <select
@@ -606,7 +661,7 @@ export const TeacherStudentsList = () => {
                         </div>
                       </div>
                       <span
-                        className={`badge badge-${approved ? 'approved' : 'pending'}`}
+                        className={`badge badge-${(student.id_card_status || 'pending').toLowerCase()}`}
                         style={{
                           textTransform: 'capitalize',
                           flexShrink: 0,
@@ -619,13 +674,7 @@ export const TeacherStudentsList = () => {
                           className={`pulse-dot ${approved ? 'active' : ''}`}
                           style={{ width: '5px', height: '5px' }}
                         />
-                        <span>
-                          {student.id_card_status === 'printed' || student.id_card_status === 'delivered'
-                            ? student.id_card_status
-                            : approved
-                            ? 'Approved'
-                            : 'Pending'}
-                        </span>
+                        <span>{student.id_card_status || 'Pending'}</span>
                       </span>
                     </div>
 
@@ -702,9 +751,6 @@ export const TeacherStudentsList = () => {
           columns={columns}
           data={paginatedStudents}
           loading={loading}
-          searchQuery={search}
-          onSearchChange={setSearch}
-          searchPlaceholder="Search by student name, roll number, admission..."
           emptyMessage="No students found."
         />
       )}
@@ -931,8 +977,6 @@ export const TeacherStudentsList = () => {
                 >
                   <option value="pending">Pending</option>
                   <option value="approved">Approved</option>
-                  <option value="printed">Printed</option>
-                  <option value="delivered">Delivered</option>
                 </select>
               </div>
             </div>
@@ -1005,14 +1049,45 @@ export const TeacherStudentsList = () => {
               onPhotoSelected={(file, dataUrl) => {
                 setEditPhotoFile(file);
                 setEditPhotoPreview(dataUrl);
+                setEditPhotoRemoved(false);
                 setEditFormError('');
               }}
               onPhotoRemoved={() => {
                 setEditPhotoFile(null);
                 setEditPhotoPreview(null);
+                setEditPhotoRemoved(true);
               }}
             />
           </div>
+
+          {Object.keys(editExtraFields).length > 0 && (
+            <div className="form-card-section">
+              <div className="form-card-header">
+                <div className="form-card-header-left">
+                  <IdCard size={17} color="#818cf8" />
+                  <div>
+                    <div className="form-card-title">Custom / Imported Fields</div>
+                    <div className="form-card-desc">Additional attributes mapped on ID card tokens</div>
+                  </div>
+                </div>
+              </div>
+              <div className="form-grid-2">
+                {Object.entries(editExtraFields).map(([k, v]) => (
+                  <div className="form-group" key={k}>
+                    <label className="form-label">{k}</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={v ?? ''}
+                      onChange={(e) =>
+                        setEditExtraFields((prev) => ({ ...prev, [k]: e.target.value }))
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="modal-footer" style={{ background: 'transparent' }}>
             <button type="button" className="btn btn-secondary" onClick={() => setIsEditModalOpen(false)}>

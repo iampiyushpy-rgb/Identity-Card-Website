@@ -5,6 +5,7 @@ import { Navbar } from './Navbar';
 
 export const Layout = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const location = useLocation();
 
   // Close mobile sidebar on route transition
@@ -44,9 +45,10 @@ export const Layout = () => {
 
   const toggleSidebar = () => setMobileOpen((prev) => !prev);
   const closeSidebar = () => setMobileOpen(false);
+  const toggleSidebarExpand = () => setSidebarExpanded((prev) => !prev);
 
   return (
-    <div className="app-container">
+    <div className={`app-container ${sidebarExpanded ? 'sidebar-expanded' : 'sidebar-rail'}`}>
       {/* Mobile Drawer Backdrop */}
       {mobileOpen && (
         <div
@@ -56,7 +58,12 @@ export const Layout = () => {
         />
       )}
 
-      <Sidebar isOpen={mobileOpen} onClose={closeSidebar} />
+      <Sidebar
+        isOpen={mobileOpen}
+        onClose={closeSidebar}
+        expanded={sidebarExpanded}
+        onToggleExpand={toggleSidebarExpand}
+      />
 
       <div className="main-content">
         <Navbar onToggleMenu={toggleSidebar} isMenuOpen={mobileOpen} />

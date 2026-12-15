@@ -22,6 +22,22 @@ export const STUDENT_FIELD_OPTIONS = [
   { key: 'principal_name', label: 'Principal Name' },
 ];
 
+export const TEACHER_FIELD_OPTIONS = [
+  { key: 'full_name', label: 'Teacher Name' },
+  { key: 'employee_id', label: 'Employee ID' },
+  { key: 'designation', label: 'Designation' },
+  { key: 'qualification', label: 'Qualification' },
+  { key: 'father_name', label: 'Father / Guardian Name' },
+  { key: 'dob', label: 'Date of Birth' },
+  { key: 'blood_group', label: 'Blood Group' },
+  { key: 'emergency_contact', label: 'Phone / Mobile' },
+  { key: 'email', label: 'Email' },
+  { key: 'address', label: 'Address' },
+  { key: 'joining_date', label: 'Joining Date' },
+  { key: 'school_name', label: 'School Name' },
+  { key: 'principal_name', label: 'Principal Name' },
+];
+
 const LABEL_FIELD_RULES = [
   { fieldKey: 'photo_number', label: 'Photo No', aliases: ['photo number', 'photo no', 'pic no', 'photo id'] },
   { fieldKey: 'father_name', label: 'Father Name', aliases: ["father's name", 'father name', 'f name', 'f.name', 'guardian name', 'guardian'] },
@@ -75,6 +91,13 @@ const TOKEN_FIELD_MAP = {
   photo_number: 'photo_number',
   school_name: 'school_name',
   principal_name: 'principal_name',
+  employee_id: 'employee_id',
+  emp_id: 'employee_id',
+  teacher_id: 'employee_id',
+  designation: 'designation',
+  qualification: 'qualification',
+  joining_date: 'joining_date',
+  email: 'email',
 };
 
 const LABEL_MAP_BY_KEY = STUDENT_FIELD_OPTIONS.reduce((acc, item) => {
@@ -89,14 +112,74 @@ function formatDob(rawDob) {
   return String(rawDob);
 }
 
+const EXTRA_FIELD_ALIASES = {
+  full_name: ['full name', 'student name', 'students name', 'name', 'candidate name', 'pupil name'],
+  class_name: ['class name', 'class', 'cls', 'grade', 'standard', 'std'],
+  section_name: ['section name', 'section', 'sec'],
+  roll_number: ['roll number', 'roll no', 'rollno', 'roll', 'r no'],
+  admission_number: ['admission number', 'admission no', 'adm number', 'adm no', 'admno', 'reg no', 'registration no', 'student id'],
+  father_name: ['father name', 'fathers name', 'father s name', 'f name', 'fname', 'father', 'guardian name', 'guardian'],
+  mother_name: ['mother name', 'mothers name', 'mother s name', 'm name', 'mname', 'mother'],
+  dob: ['date of birth', 'd o b', 'dob', 'birth date', 'birthdate'],
+  blood_group: ['blood group', 'b g', 'b group', 'blood'],
+  emergency_contact: [
+    'emergency contact', 'emergency phone', 'mobile number', 'mobile no', 'mobileno',
+    'mob number', 'mob no', 'mobno', 'phone number', 'phone no', 'phoneno',
+    'contact number', 'contact no', 'whatsapp no', 'whatsapp', 'mobile', 'phone', 'contact', 'mob', 'tel',
+  ],
+  address: [
+    'address', 'residential address', 'permanent address', 'present address',
+    'home address', 'full address', 'addr', 'village', 'vill', 'at po',
+  ],
+  session_name: ['session name', 'academic session', 'session'],
+  photo_number: ['photo number', 'photo no', 'photono', 'photo id', 'image no', 'img no', 'pic no'],
+  employee_id: ['employee id', 'emp id', 'emp no', 'teacher id', 'staff id', 'faculty id'],
+  designation: ['designation', 'desig', 'post', 'role'],
+  qualification: ['qualification', 'qual', 'degree', 'education'],
+  email: ['email', 'email id', 'e mail'],
+  joining_date: ['joining date', 'date of joining', 'doj', 'd o j'],
+};
+
+function normalizeExtraKey(key) {
+  return String(key || '')
+    .toLowerCase()
+    .replace(/['’._\-/:()]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function findInExtraFields(extraFields, fieldKey) {
+  if (!extraFields || typeof extraFields !== 'object') return '';
+  const direct = extraFields[fieldKey];
+  if (direct !== undefined && direct !== null && String(direct).trim() !== '') {
+    return String(direct).trim();
+  }
+  const aliases = EXTRA_FIELD_ALIASES[fieldKey];
+  if (!aliases) return '';
+  const entries = Object.entries(extraFields);
+  for (const alias of aliases) {
+    for (const [k, v] of entries) {
+      if (v === undefined || v === null || String(v).trim() === '') continue;
+      if (normalizeExtraKey(k) === alias) {
+        return String(v).trim();
+      }
+    }
+  }
+  return '';
+}
+
 /**
  * Resolve a mapped student or school field value for live card preview/print.
  */
-export function resolveStudentFieldValue(fieldKey, student, school, showPlaceholders = false) {
+export function resolveStudentFieldValue(fieldKey, student, school) {
   const s = student || {};
-  const classText = s.class_name || '';
-  const sectionText = s.section_name || '';
-  const fullName = s.full_name || `${s.first_name || ''} ${s.last_name || ''}`.trim();
+  const extra = s.extra_fields && typeof s.extra_fields === 'object' ? s.extra_fields : null;
+  const classText = s.class_name || findInExtraFields(extra, 'class_name') || '';
+  const sectionText = s.section_name || findInExtraFields(extra, 'section_name') || '';
+  const fullName =
+    s.full_name ||
+    `${s.first_name || ''} ${s.last_name || ''}`.trim() ||
+    findInExtraFields(extra, 'full_name');
 
   let value = '';
   switch (fieldKey) {
@@ -113,59 +196,62 @@ export function resolveStudentFieldValue(fieldKey, student, school, showPlacehol
       value = sectionText;
       break;
     case 'roll_number':
-      value = s.roll_number || '';
+      value = s.roll_number || findInExtraFields(extra, 'roll_number');
       break;
     case 'admission_number':
-      value = s.admission_number || '';
+      value = s.admission_number || findInExtraFields(extra, 'admission_number');
       break;
     case 'father_name':
-      value = s.father_name || '';
+      value = s.father_name || findInExtraFields(extra, 'father_name');
       break;
     case 'mother_name':
-      value = s.mother_name || '';
+      value = s.mother_name || findInExtraFields(extra, 'mother_name');
       break;
     case 'dob':
-      value = formatDob(s.dob);
+      value = formatDob(s.dob || findInExtraFields(extra, 'dob'));
       break;
     case 'blood_group':
-      value = s.blood_group || '';
+      value = s.blood_group || findInExtraFields(extra, 'blood_group');
       break;
     case 'emergency_contact':
-      value = s.emergency_contact || '';
+      value = s.emergency_contact || s.phone || findInExtraFields(extra, 'emergency_contact');
+      break;
+    case 'employee_id':
+      value = s.employee_id || findInExtraFields(extra, 'employee_id');
+      break;
+    case 'designation':
+      value = s.designation || findInExtraFields(extra, 'designation');
+      break;
+    case 'qualification':
+      value = s.qualification || findInExtraFields(extra, 'qualification');
+      break;
+    case 'email':
+      value = s.email || findInExtraFields(extra, 'email');
+      break;
+    case 'joining_date':
+      value = formatDob(s.joining_date || findInExtraFields(extra, 'joining_date'));
       break;
     case 'address':
-      value = s.address || '';
+      value = s.address || findInExtraFields(extra, 'address');
       break;
     case 'session_name':
-      value = s.session_name || '';
+      value = s.session_name || findInExtraFields(extra, 'session_name');
       break;
     case 'photo_number':
-      value = s.photo_number || '';
+      value = s.photo_number || findInExtraFields(extra, 'photo_number');
       break;
     case 'school_name':
       value = s.school_name || school?.name || '';
       break;
     case 'principal_name':
-      value = school?.principal_name || '';
+      value = school?.principal_name || s.principal_name || '';
       break;
     default:
-      value = s?.extra_fields?.[fieldKey] || '';
+      value = extra?.[fieldKey] || '';
       break;
   }
 
-  if (!value && showPlaceholders) {
-    return `[${LABEL_MAP_BY_KEY[fieldKey] || fieldKey}]`;
-  }
   return value || '';
-}
-
-function escapeXml(val) {
-  return String(val ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
 }
 
 function normalizeLabelText(text) {
@@ -190,34 +276,74 @@ function matchLabelRule(text) {
   return null;
 }
 
+function isUnsafeUri(value) {
+  const compact = String(value || '').replace(/[\s\x00-\x1f]+/g, '').toLowerCase();
+  if (compact.startsWith('javascript:') || compact.startsWith('vbscript:')) return true;
+  if (compact.startsWith('data:') && !/^data:image\/(png|jpe?g|webp|gif);/i.test(compact)) {
+    return true;
+  }
+  return false;
+}
+
+function sanitizeSvgDom(svgEl) {
+  svgEl
+    .querySelectorAll('script, foreignObject, iframe, object, embed, applet, meta, link, base')
+    .forEach((node) => node.remove());
+
+  svgEl.querySelectorAll('animate, set, animateTransform, animateMotion').forEach((node) => {
+    const targetAttr = (node.getAttribute('attributeName') || '').trim().toLowerCase();
+    if (targetAttr === 'href' || targetAttr === 'xlink:href' || targetAttr === 'src' || targetAttr.startsWith('on')) {
+      node.remove();
+    }
+  });
+
+  svgEl.querySelectorAll('style').forEach((node) => {
+    const css = (node.textContent || '').toLowerCase();
+    if (css.includes('@import') || css.includes('javascript:') || css.includes('expression(')) {
+      node.remove();
+    }
+  });
+
+  const allNodes = [svgEl, ...svgEl.querySelectorAll('*')];
+  allNodes.forEach((node) => {
+    Array.from(node.attributes).forEach((attr) => {
+      const name = attr.name.toLowerCase();
+      const val = (attr.value || '').trim();
+      const valLower = val.toLowerCase();
+      if (name.startsWith('on')) {
+        node.removeAttribute(attr.name);
+      } else if ((name === 'href' || name === 'xlink:href' || name === 'src') && isUnsafeUri(val)) {
+        node.removeAttribute(attr.name);
+      } else if (
+        name === 'style' &&
+        (valLower.includes('javascript:') || valLower.includes('expression(') || valLower.includes('@import'))
+      ) {
+        node.removeAttribute(attr.name);
+      }
+    });
+  });
+
+  svgEl.setAttribute('width', '100%');
+  svgEl.setAttribute('height', '100%');
+  if (!svgEl.getAttribute('preserveAspectRatio')) {
+    svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  }
+}
+
 /**
  * Strip potentially unsafe tags/handlers from uploaded SVG markup before rendering.
  */
 export function sanitizeSvgMarkup(svgText) {
   if (!svgText) return '';
   try {
+    const stripped = String(svgText).replace(/<!(?:DOCTYPE|ENTITY)[^>]*>/gi, '');
     const parser = new DOMParser();
-    const doc = parser.parseFromString(svgText, 'image/svg+xml');
+    const doc = parser.parseFromString(stripped, 'image/svg+xml');
+    if (doc.querySelector('parsererror')) return '';
     const svgEl = doc.querySelector('svg');
     if (!svgEl) return '';
 
-    svgEl.querySelectorAll('script, foreignObject').forEach((node) => node.remove());
-    svgEl.querySelectorAll('*').forEach((node) => {
-      Array.from(node.attributes).forEach((attr) => {
-        const name = attr.name.toLowerCase();
-        const val = (attr.value || '').trim().toLowerCase();
-        if (name.startsWith('on') || val.startsWith('javascript:')) {
-          node.removeAttribute(attr.name);
-        }
-      });
-    });
-
-    svgEl.setAttribute('width', '100%');
-    svgEl.setAttribute('height', '100%');
-    if (!svgEl.getAttribute('preserveAspectRatio')) {
-      svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-    }
-
+    sanitizeSvgDom(svgEl);
     return new XMLSerializer().serializeToString(svgEl);
   } catch {
     return '';
@@ -225,19 +351,40 @@ export function sanitizeSvgMarkup(svgText) {
 }
 
 /**
- * Replace any {{token}} or {token} placeholders directly inside sanitized SVG markup.
+ * Replace any {{token}} or {token} placeholders directly inside sanitized SVG DOM text nodes.
  */
 export function fillSvgPlaceholders(svgText, student, school, showPlaceholders = false) {
   const cleanSvg = sanitizeSvgMarkup(svgText);
   if (!cleanSvg) return '';
 
-  return cleanSvg.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}|\{\s*([a-zA-Z0-9_]+)\s*\}/g, (full, doubleKey, singleKey) => {
-    const rawKey = String(doubleKey || singleKey || '').toLowerCase();
-    const mappedKey = TOKEN_FIELD_MAP[rawKey];
-    if (!mappedKey) return full;
-    const resolved = resolveStudentFieldValue(mappedKey, student, school, showPlaceholders);
-    return escapeXml(resolved);
-  });
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(cleanSvg, 'image/svg+xml');
+    const svgEl = doc.querySelector('svg');
+    if (!svgEl) return '';
+
+    const walker = doc.createTreeWalker(svgEl, NodeFilter.SHOW_TEXT);
+    const tokenRegex = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}|\{\s*([a-zA-Z0-9_]+)\s*\}/g;
+
+    let textNode;
+    while ((textNode = walker.nextNode())) {
+      const parentTag = textNode.parentElement?.tagName?.toLowerCase() || '';
+      if (parentTag === 'style' || parentTag === 'script') continue;
+      const original = textNode.nodeValue || '';
+      if (!original.includes('{')) continue;
+
+      textNode.nodeValue = original.replace(tokenRegex, (full, doubleKey, singleKey) => {
+        const rawKey = String(doubleKey || singleKey || '').toLowerCase();
+        const mappedKey = TOKEN_FIELD_MAP[rawKey];
+        if (!mappedKey) return full;
+        return resolveStudentFieldValue(mappedKey, student, school, showPlaceholders);
+      });
+    }
+
+    return new XMLSerializer().serializeToString(svgEl);
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -333,14 +480,15 @@ export function detectSvgTemplateFields(svgText) {
       const rawText = (textEl.textContent || '').trim();
       if (!rawText) return;
 
-      // Check {{token}} placeholders (replaced inline directly when rendering SVG)
-      const tokenMatch = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}|\{\s*([a-zA-Z0-9_]+)\s*\}/.exec(rawText);
-      if (tokenMatch) {
-        const key = TOKEN_FIELD_MAP[String(tokenMatch[1] || tokenMatch[2]).toLowerCase()];
-        if (key && !seenKeys.has(key)) {
-          seenKeys.add(key);
-          tokenCount += 1;
-        }
+      const tokenMatches = Array.from(rawText.matchAll(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}|\{\s*([a-zA-Z0-9_]+)\s*\}/g));
+      if (tokenMatches.length > 0) {
+        tokenMatches.forEach((m) => {
+          const key = TOKEN_FIELD_MAP[String(m[1] || m[2]).toLowerCase()];
+          if (key && !seenKeys.has(key)) {
+            seenKeys.add(key);
+            tokenCount += 1;
+          }
+        });
         return;
       }
 
@@ -374,7 +522,6 @@ export function detectSvgTemplateFields(svgText) {
       });
     });
 
-    // Detect Photo Placeholder box inside SVG (explicit ID/class first, else portrait rect)
     let photoBox = null;
     const explicitPhotoEl = svgEl.querySelector(
       '[id*="photo" i], [id*="avatar" i], [id*="portrait" i], [class*="photo" i], image'
@@ -435,4 +582,3 @@ export function detectSvgTemplateFields(svgText) {
     }
   }
 }
-

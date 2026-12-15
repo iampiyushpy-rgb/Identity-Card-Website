@@ -74,9 +74,9 @@ export const AdminDashboard = () => {
       <div className="page-header">
         <div>
           <h1 className="page-title">
-            <Building2 size={28} color="#4f46e5" /> Super Admin Overview
+            <Building2 size={28} color="var(--primary, #6C5CE7)" /> Super Admin Overview
           </h1>
-          <p className="page-subtitle">Platform-wide statistics, active tenant schools, and revenue</p>
+          
         </div>
         <div>
           <button className="btn btn-primary" onClick={() => navigate('/admin/schools?add=true')}>
@@ -91,14 +91,14 @@ export const AdminDashboard = () => {
           title="Total Schools"
           value={stats.total_schools}
           icon={Building2}
-          color="#4f46e5"
+          color="#6C5CE7"
           trend={`${stats.active_schools} Active Institutions`}
         />
         <StatsCard
           title="Platform Revenue"
           value={`₹${stats.total_revenue.toLocaleString('en-IN')}`}
           icon={CreditCard}
-          color="#10b981"
+          color="#00BFA6"
           trend="Completed payments"
         />
       </div>

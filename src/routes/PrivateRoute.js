@@ -22,7 +22,7 @@ export const PrivateRoute = ({ children, allowedRoles }) => {
     // Redirect to their appropriate home according to role
     if (role === 'admin') return <Navigate to="/admin/dashboard" replace />;
     if (role === 'school') return <Navigate to="/school/dashboard" replace />;
-    if (role === 'teacher') return <Navigate to="/teacher/dashboard" replace />;
+    if (role === 'teacher') return <Navigate to="/teacher/students" replace />;
     return <Navigate to="/login" replace />;
   }
 

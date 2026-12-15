@@ -74,23 +74,6 @@ export const AddStudent = () => {
     }
   };
 
-  const handlePhotoChange = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    if (file.size > 5 * 1024 * 1024) {
-      setError('Photo size exceeds 5MB. Please choose a smaller image.');
-      return;
-    }
-
-    setPhotoFile(file);
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setPhotoPreview(reader.result);
-    };
-    reader.readAsDataURL(file);
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -104,7 +87,7 @@ export const AddStudent = () => {
       setError('Please select a class.');
       return;
     }
-    if (formData.emergency_contact && formData.emergency_contact.trim().length < 10) {
+    if (formData.emergency_contact && formData.emergency_contact.replace(/\D/g, '').length < 10) {
       setError('Please enter a valid 10-digit emergency contact phone number.');
       return;
     }

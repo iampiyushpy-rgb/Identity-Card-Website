@@ -1,17 +1,17 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 
 export const ID_CARD_COLOR_THEMES = [
   {
     id: 'navy',
-    name: 'Royal Navy',
-    tag: 'Classic Indigo & Cyan',
-    primary: '#4f46e5',
-    primaryHover: '#4338ca',
-    primaryRgb: '79, 70, 229',
-    secondary: '#06b6d4',
-    secondaryRgb: '6, 182, 212',
-    headerGradient: 'linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #0e7490 100%)',
-    lanyardGradient: 'linear-gradient(90deg, #1e1b4b, #312e81, #4f46e5, #312e81, #1e1b4b)',
+    name: 'TechRavisha Signature',
+    tag: 'Purple & Teal Navy',
+    primary: '#6C5CE7',
+    primaryHover: '#5848d6',
+    primaryRgb: '108, 92, 231',
+    secondary: '#00BFA6',
+    secondaryRgb: '0, 191, 166',
+    headerGradient: 'linear-gradient(135deg, #101828 0%, #4c3cd4 55%, #00BFA6 100%)',
+    lanyardGradient: 'linear-gradient(90deg, #101828, #4c3cd4, #6C5CE7, #4c3cd4, #101828)',
   },
   {
     id: 'cyan',
@@ -90,17 +90,7 @@ export const ThemeProvider = ({ children }) => {
     return 'light';
   });
 
-  const [colorTheme, setColorThemeState] = useState(() => {
-    try {
-      const savedColor = localStorage.getItem('app_color_theme');
-      if (ID_CARD_COLOR_THEMES.some((t) => t.id === savedColor)) {
-        return savedColor;
-      }
-    } catch (e) {
-      console.warn('Could not read color theme from localStorage', e);
-    }
-    return 'navy';
-  });
+  const [colorTheme, setColorThemeState] = useState('navy');
 
   useEffect(() => {
     try {
@@ -144,12 +134,39 @@ export const ThemeProvider = ({ children }) => {
     }
   }, [colorTheme, theme]);
 
+  const transitionTimerRef = useRef(null);
+
+  const triggerSmoothThemeTransition = () => {
+    const root = document.documentElement;
+    if (!root) return;
+    root.classList.add('theme-transitioning');
+    if (transitionTimerRef.current) {
+      clearTimeout(transitionTimerRef.current);
+    }
+    transitionTimerRef.current = setTimeout(() => {
+      root.classList.remove('theme-transitioning');
+      transitionTimerRef.current = null;
+    }, 680);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (transitionTimerRef.current) {
+        clearTimeout(transitionTimerRef.current);
+      }
+    };
+  }, []);
+
   const toggleTheme = () => {
+    triggerSmoothThemeTransition();
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
   const setExplicitTheme = (newTheme) => {
     if (newTheme === 'dark' || newTheme === 'light') {
+      if (newTheme !== theme) {
+        triggerSmoothThemeTransition();
+      }
       setTheme(newTheme);
     }
   };

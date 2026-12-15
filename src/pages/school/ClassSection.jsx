@@ -12,6 +12,7 @@ import {
   List,
   GraduationCap,
   Users,
+  AlertCircle,
 } from 'lucide-react';
 
 export const ClassSection = () => {
@@ -21,12 +22,15 @@ export const ClassSection = () => {
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [pageError, setPageError] = useState('');
   const [viewMode, setViewMode] = useState('card'); // 'card' or 'table'
   const [selectedClassFilter, setSelectedClassFilter] = useState('');
 
   // Creation Modals
   const [isClassModalOpen, setIsClassModalOpen] = useState(false);
+  const [classModalError, setClassModalError] = useState('');
   const [isSectionModalOpen, setIsSectionModalOpen] = useState(false);
+  const [sectionModalError, setSectionModalError] = useState('');
 
   // Edit Modals
   const [isEditSectionModalOpen, setIsEditSectionModalOpen] = useState(false);
@@ -39,9 +43,12 @@ export const ClassSection = () => {
   const [isEditClassModalOpen, setIsEditClassModalOpen] = useState(false);
   const [editingClass, setEditingClass] = useState(null);
   const [editClassName, setEditClassName] = useState('');
+  const [editClassOrder, setEditClassOrder] = useState(0);
+  const [editClassError, setEditClassError] = useState('');
 
   // Forms
   const [className, setClassName] = useState('');
+  const [classOrder, setClassOrder] = useState(0);
 
   const [sectionClassId, setSectionClassId] = useState('');
   const [sectionName, setSectionName] = useState('');
@@ -54,6 +61,7 @@ export const ClassSection = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
+      setPageError('');
       const [clsRes, secRes, tchRes, sesRes] = await Promise.all([
         schoolApi.getClasses(),
         schoolApi.getSections(),
@@ -66,6 +74,7 @@ export const ClassSection = () => {
       setSessions(sesRes.data.results || sesRes.data);
     } catch (err) {
       console.error('Failed to load classes and sections:', err);
+      setPageError('Failed to load classes and sections. Please refresh.');
     } finally {
       setLoading(false);
     }
@@ -73,24 +82,34 @@ export const ClassSection = () => {
 
   const handleCreateClass = async (e) => {
     e.preventDefault();
-    if (!className) return;
+    if (!className.trim()) {
+      setClassModalError('Class name is required.');
+      return;
+    }
+    setClassModalError('');
     try {
-      await schoolApi.createClass({ name: className });
+      await schoolApi.createClass({ name: className.trim(), order: Number(classOrder) || 0 });
       setIsClassModalOpen(false);
       setClassName('');
+      setClassOrder(0);
       fetchData();
     } catch (err) {
-      alert('Failed to create class: ' + (err.response?.data?.name?.[0] || 'Error'));
+      const data = err.response?.data;
+      setClassModalError(data?.name?.[0] || data?.detail || data?.error || 'Failed to create class.');
     }
   };
 
   const handleCreateSection = async (e) => {
     e.preventDefault();
-    if (!sectionClassId || !sectionName) return;
+    if (!sectionClassId || !sectionName.trim()) {
+      setSectionModalError('Please select a class and enter a section name.');
+      return;
+    }
+    setSectionModalError('');
     try {
       await schoolApi.createSection({
         class_level: sectionClassId,
-        name: sectionName,
+        name: sectionName.trim(),
         teacher: sectionTeacherId || null,
       });
       setIsSectionModalOpen(false);
@@ -98,7 +117,8 @@ export const ClassSection = () => {
       setSectionTeacherId('');
       fetchData();
     } catch (err) {
-      alert('Failed to create section: ' + (err.response?.data?.detail || 'Error'));
+      const data = err.response?.data;
+      setSectionModalError(data?.name?.[0] || data?.detail || data?.error || 'Failed to create section.');
     }
   };
 
@@ -120,14 +140,14 @@ export const ClassSection = () => {
       setEditError('');
       await schoolApi.updateSection(editingSection.id, {
         class_level: editSectionClassId,
-        name: editSectionName,
+        name: editSectionName.trim(),
         teacher: editSectionTeacherId ? editSectionTeacherId : null,
       });
       setIsEditSectionModalOpen(false);
       setEditingSection(null);
       await fetchData();
     } catch (err) {
-      setEditError(err.response?.data?.detail || err.response?.data?.name?.[0] || 'Failed to update section');
+      setEditError(err.response?.data?.detail || err.response?.data?.name?.[0] || 'Failed to update section.');
     } finally {
       setSubmitting(false);
     }
@@ -135,11 +155,12 @@ export const ClassSection = () => {
 
   const handleDeleteSection = async (sectionId, displayName) => {
     if (!window.confirm(`Are you sure you want to delete section "${displayName}"?`)) return;
+    setPageError('');
     try {
       await schoolApi.deleteSection(sectionId);
       await fetchData();
     } catch (err) {
-      alert('Failed to delete section: ' + (err.response?.data?.detail || 'Cannot delete section with active students.'));
+      setPageError(err.response?.data?.detail || 'Cannot delete section with active students.');
     }
   };
 
@@ -147,41 +168,49 @@ export const ClassSection = () => {
   const handleOpenEditClass = (c) => {
     setEditingClass(c);
     setEditClassName(c.name || '');
+    setEditClassOrder(c.order ?? 0);
+    setEditClassError('');
     setIsEditClassModalOpen(true);
   };
 
   const handleUpdateClass = async (e) => {
     e.preventDefault();
     if (!editingClass) return;
+    setEditClassError('');
     try {
       setSubmitting(true);
       await schoolApi.updateClass(editingClass.id, {
-        name: editClassName,
+        name: editClassName.trim(),
+        order: Number(editClassOrder) || 0,
       });
       setIsEditClassModalOpen(false);
       setEditingClass(null);
       await fetchData();
     } catch (err) {
-      alert('Failed to update class: ' + (err.response?.data?.detail || err.response?.data?.name?.[0] || 'Error'));
+      const data = err.response?.data;
+      setEditClassError(data?.detail || data?.name?.[0] || 'Failed to update class.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleDeleteClass = async (classId, className) => {
-    if (!window.confirm(`Are you sure you want to delete "${className}" and its sections?`)) return;
+  const handleDeleteClass = async (classId, targetClassName) => {
+    if (!window.confirm(`Are you sure you want to delete "${targetClassName}" and its sections?`)) return;
+    setPageError('');
     try {
       await schoolApi.deleteClass(classId);
+      if (String(selectedClassFilter) === String(classId)) {
+        setSelectedClassFilter('');
+      }
       await fetchData();
     } catch (err) {
-      alert('Failed to delete class: ' + (err.response?.data?.detail || 'Cannot delete class with active students.'));
+      setPageError(err.response?.data?.detail || 'Cannot delete class with active students.');
     }
   };
 
   const classSectionRows = React.useMemo(() => {
-    const targetClasses = selectedClassFilter
-      ? classes.filter((c) => String(c.id) === String(selectedClassFilter))
-      : classes;
+    if (!selectedClassFilter) return [];
+    const targetClasses = classes.filter((c) => String(c.id) === String(selectedClassFilter));
 
     const rows = [];
     targetClasses.forEach((c) => {
@@ -315,7 +344,7 @@ export const ClassSection = () => {
           <h1 className="page-title">
             <Layers size={28} color="#4f46e5" /> Classes & Sections Setup
           </h1>
-          <p className="page-subtitle">Configure classes, divisions, and assign class teacher responsibilities</p>
+          
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
           {/* View Toggle */}
@@ -346,6 +375,24 @@ export const ClassSection = () => {
           </button>
         </div>
       </div>
+
+      {pageError && (
+        <div
+          className="badge-inactive"
+          style={{
+            padding: '0.75rem 1rem',
+            borderRadius: 'var(--radius-md)',
+            marginBottom: '1rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            fontSize: '0.875rem',
+          }}
+        >
+          <AlertCircle size={16} />
+          <span>{pageError}</span>
+        </div>
+      )}
 
       {/* Active Academic Sessions Bar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
@@ -381,7 +428,7 @@ export const ClassSection = () => {
                 background: isSelected ? 'rgba(79, 70, 229, 0.08)' : undefined,
                 transition: 'all 0.2s ease',
               }}
-              title={isSelected ? 'Click to show all classes' : `Click to filter by ${c.name}`}
+              title={isSelected ? 'Click to hide sections' : `Click to view ${c.name} sections`}
             >
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -409,14 +456,14 @@ export const ClassSection = () => {
 
       {/* Filter Bar for Classes & Sections */}
       <div className="glass-card filter-bar" style={{ padding: '0.85rem 1rem', marginBottom: '1.5rem' }}>
-        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: '500' }}>Filter by Class:</span>
+        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: '500' }}>Select Class:</span>
         <select
           className="filter-control"
           value={selectedClassFilter}
           onChange={(e) => setSelectedClassFilter(e.target.value)}
           style={{ minWidth: '180px' }}
         >
-          <option value="">All Academic Classes</option>
+          <option value="">Select a Class to View Sections...</option>
           {classes.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -425,13 +472,33 @@ export const ClassSection = () => {
         </select>
         {selectedClassFilter && (
           <button className="btn btn-secondary btn-sm" onClick={() => setSelectedClassFilter('')}>
-            Show All
+            Clear Selection
           </button>
         )}
       </div>
 
-      {/* Conditional Rendering: Card Format vs Table Format */}
-      {viewMode === 'card' ? (
+      {/* Conditional Rendering: Only show Class & Sections after a Class is clicked/selected */}
+      {!selectedClassFilter ? (
+        loading ? (
+          <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
+            Loading classes & sections...
+          </div>
+        ) : classes.length === 0 ? (
+          <div className="glass-card" style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
+            No classes or sections found. Add a class to get started.
+          </div>
+        ) : (
+          <div className="glass-card" style={{ textAlign: 'center', padding: '2.25rem 1.5rem', color: 'var(--text-secondary)' }}>
+            <Layers size={34} style={{ margin: '0 auto 0.65rem', color: 'var(--primary, #6C5CE7)', opacity: 0.75 }} />
+            <div style={{ fontWeight: '700', fontSize: '0.98rem', color: 'var(--text-primary)', marginBottom: '0.3rem' }}>
+              Select a Class Above
+            </div>
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+              Click any class card above to view and manage its class &amp; section details.
+            </p>
+          </div>
+        )
+      ) : viewMode === 'card' ? (
         loading ? (
           <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
             Loading classes & sections...
@@ -614,11 +681,19 @@ export const ClassSection = () => {
       {/* Edit Class Modal */}
       <Modal
         isOpen={isEditClassModalOpen}
-        onClose={() => setIsEditClassModalOpen(false)}
+        onClose={() => {
+          setIsEditClassModalOpen(false);
+          setEditClassError('');
+        }}
         title={`Edit Academic Class: ${editingClass?.name || ''}`}
         maxWidth="450px"
       >
         <form onSubmit={handleUpdateClass}>
+          {editClassError && (
+            <div className="badge-inactive" style={{ padding: '0.7rem 0.9rem', borderRadius: 'var(--radius-md)', marginBottom: '1rem', fontSize: '0.85rem' }}>
+              {editClassError}
+            </div>
+          )}
           <div className="form-group">
             <label className="form-label">Class Name *</label>
             <input
@@ -627,6 +702,16 @@ export const ClassSection = () => {
               value={editClassName}
               onChange={(e) => setEditClassName(e.target.value)}
               required
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Sort Order</label>
+            <input
+              type="number"
+              className="form-control"
+              value={editClassOrder}
+              onChange={(e) => setEditClassOrder(e.target.value)}
             />
           </div>
 
@@ -656,11 +741,19 @@ export const ClassSection = () => {
       {/* Add Class Modal */}
       <Modal
         isOpen={isClassModalOpen}
-        onClose={() => setIsClassModalOpen(false)}
+        onClose={() => {
+          setIsClassModalOpen(false);
+          setClassModalError('');
+        }}
         title="Add New Academic Class"
         maxWidth="450px"
       >
         <form onSubmit={handleCreateClass}>
+          {classModalError && (
+            <div className="badge-inactive" style={{ padding: '0.7rem 0.9rem', borderRadius: 'var(--radius-md)', marginBottom: '1rem', fontSize: '0.85rem' }}>
+              {classModalError}
+            </div>
+          )}
           <div className="form-group">
             <label className="form-label">Class Name *</label>
             <input
@@ -670,6 +763,17 @@ export const ClassSection = () => {
               value={className}
               onChange={(e) => setClassName(e.target.value)}
               required
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Sort Order</label>
+            <input
+              type="number"
+              className="form-control"
+              placeholder="e.g. 10"
+              value={classOrder}
+              onChange={(e) => setClassOrder(e.target.value)}
             />
           </div>
 
@@ -687,11 +791,19 @@ export const ClassSection = () => {
       {/* Add Section Modal */}
       <Modal
         isOpen={isSectionModalOpen}
-        onClose={() => setIsSectionModalOpen(false)}
+        onClose={() => {
+          setIsSectionModalOpen(false);
+          setSectionModalError('');
+        }}
         title="Add Section to Class"
         maxWidth="520px"
       >
         <form onSubmit={handleCreateSection}>
+          {sectionModalError && (
+            <div className="badge-inactive" style={{ padding: '0.7rem 0.9rem', borderRadius: 'var(--radius-md)', marginBottom: '1rem', fontSize: '0.85rem' }}>
+              {sectionModalError}
+            </div>
+          )}
           <div className="form-grid-2">
             <div className="form-group">
               <label className="form-label">Class *</label>
@@ -711,13 +823,14 @@ export const ClassSection = () => {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Section Name</label>
+              <label className="form-label">Section Name *</label>
               <input
                 type="text"
                 className="form-control"
                 placeholder="e.g. A, B, or Aster"
                 value={sectionName}
                 onChange={(e) => setSectionName(e.target.value)}
+                required
               />
             </div>
 

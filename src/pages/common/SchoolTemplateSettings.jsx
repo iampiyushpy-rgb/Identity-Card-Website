@@ -1,19 +1,23 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { adminApi } from '../../api/adminApi';
 import { schoolApi } from '../../api/schoolApi';
-import { idcardApi, pickSchoolTemplate } from '../../api/idcardApi';
+import { idcardApi, pickSchoolTemplate, pickSampleTemplates } from '../../api/idcardApi';
 import { TemplateCardRenderer } from '../../components/TemplateCardRenderer';
 import {
   STUDENT_FIELD_OPTIONS,
+  TEACHER_FIELD_OPTIONS,
   detectSvgTemplateFields,
 } from '../../utils/svgTemplateParser';
 import {
   ArrowLeft,
   Upload,
+  FolderUp,
+  Layers,
   Sparkles,
   CheckCircle2,
+  Check,
   Trash2,
   Plus,
   Image as ImageIcon,
@@ -30,17 +34,25 @@ const EMPTY_SIDE_MAPPING = {
   fields: [],
 };
 
+const QUICK_INK_COLORS = ['#ffffff', '#111827', '#1e3a8a', '#991b1b', '#047857'];
+
 const makeDefaultMappings = () => ({
   front: { ...EMPTY_SIDE_MAPPING, fields: [] },
   back: { ...EMPTY_SIDE_MAPPING, fields: [] },
 });
 
-export const SchoolTemplateSettings = () => {
+export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) => {
   const { id: paramSchoolId } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, role } = useAuth();
 
-  const effectiveSchoolId = paramSchoolId || user?.school || '';
+  const effectiveTarget =
+    propTargetType || (searchParams.get('target') === 'teacher' ? 'teacher' : 'student');
+  const requestedPersonId = searchParams.get('personId') || searchParams.get('studentId') || '';
+  const isTeacherMode = effectiveTarget === 'teacher';
+  const fieldOptions = isTeacherMode ? TEACHER_FIELD_OPTIONS : STUDENT_FIELD_OPTIONS;
+  const effectiveSchoolId = paramSchoolId || user?.school_id || user?.school || '';
 
   const [school, setSchool] = useState(null);
   const [students, setStudents] = useState([]);
@@ -54,6 +66,10 @@ export const SchoolTemplateSettings = () => {
 
   // Saved DB template record (if school already has one)
   const [existingTemplate, setExistingTemplate] = useState(null);
+  const [sampleTemplates, setSampleTemplates] = useState([]);
+  const [selectedSamples, setSelectedSamples] = useState({ front: null, back: null });
+  const [uploadingSamples, setUploadingSamples] = useState(false);
+  const [sampleUploadProgress, setSampleUploadProgress] = useState({ current: 0, total: 0 });
 
   // Draft files & SVG contents for each side
   const [sideFiles, setSideFiles] = useState({ front: null, back: null });
@@ -67,51 +83,89 @@ export const SchoolTemplateSettings = () => {
 
   const frontInputRef = useRef(null);
   const backInputRef = useRef(null);
+  const sampleFolderInputRef = useRef(null);
+  const sampleFilesInputRef = useRef(null);
+  const blobUrlsRef = useRef({ front: null, back: null });
+
+  const revokeSideBlobUrl = (side) => {
+    const prevUrl = blobUrlsRef.current[side];
+    if (prevUrl && prevUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(prevUrl);
+    }
+    blobUrlsRef.current[side] = null;
+  };
+
+  useEffect(() => {
+    return () => {
+      revokeSideBlobUrl('front');
+      revokeSideBlobUrl('back');
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
 
     const loadInitial = async () => {
       try {
-        setLoading(true);
+        if (!school && !existingTemplate) setLoading(true);
         setErrorMsg('');
 
         let schoolData = null;
-        let studentList = [];
+        let personList = [];
 
         if (role === 'admin' && effectiveSchoolId) {
-          const [schRes, stuRes] = await Promise.all([
+          const [schRes, peopleRes] = await Promise.all([
             adminApi.getSchool(effectiveSchoolId).catch(() => ({ data: null })),
-            adminApi.getSchoolStudents(effectiveSchoolId).catch(() => ({ data: [] })),
+            (isTeacherMode
+              ? adminApi.getSchoolTeachers(effectiveSchoolId)
+              : adminApi.getSchoolStudents(effectiveSchoolId)
+            ).catch(() => ({ data: [] })),
           ]);
           schoolData = schRes?.data || null;
-          studentList = Array.isArray(stuRes?.data)
-            ? stuRes.data
-            : stuRes?.data?.results || [];
+          personList = Array.isArray(peopleRes?.data)
+            ? peopleRes.data
+            : peopleRes?.data?.results || [];
         } else {
-          const [profRes, stuRes] = await Promise.all([
+          const [profRes, peopleRes] = await Promise.all([
             schoolApi.getSchoolProfile().catch(() => ({ data: null })),
-            schoolApi.getStudents().catch(() => ({ data: [] })),
+            (isTeacherMode ? schoolApi.getTeachers() : schoolApi.getStudents()).catch(() => ({ data: [] })),
           ]);
-          schoolData = profRes?.data?.school || null;
-          studentList = Array.isArray(stuRes?.data)
-            ? stuRes.data
-            : stuRes?.data?.results || [];
+          const resolvedId =
+            effectiveSchoolId || profRes?.data?.school_id || profRes?.data?.school || '';
+          const schRes = resolvedId
+            ? await schoolApi.getSchool(resolvedId).catch(() => ({ data: null }))
+            : { data: null };
+          schoolData =
+            schRes?.data ||
+            (profRes?.data?.school_name
+              ? { id: resolvedId, name: profRes.data.school_name }
+              : null);
+          personList = Array.isArray(peopleRes?.data)
+            ? peopleRes.data
+            : peopleRes?.data?.results || [];
         }
 
-        const tplParams = effectiveSchoolId ? { school_id: effectiveSchoolId } : {};
+        const tplSchoolId = effectiveSchoolId || schoolData?.id || '';
+        const tplParams = tplSchoolId
+          ? { school_id: tplSchoolId, target_type: effectiveTarget }
+          : { target_type: effectiveTarget };
         const tplRes = await idcardApi.getTemplates(tplParams).catch(() => ({ data: [] }));
-        const matched = pickSchoolTemplate(tplRes?.data, effectiveSchoolId || schoolData?.id);
+        const matched = pickSchoolTemplate(tplRes?.data, tplSchoolId, effectiveTarget);
+        const samples = pickSampleTemplates(tplRes?.data);
 
         if (cancelled) return;
 
         setSchool(schoolData);
-        setStudents(studentList);
+        setStudents(personList);
+        setSampleTemplates(samples);
 
-        const defaultStudent =
-          studentList.find((s) => Boolean(s.photo)) || studentList[0] || null;
-        if (defaultStudent) {
-          setPreviewStudentId(String(defaultStudent.id));
+        const requestedPerson = requestedPersonId
+          ? personList.find((s) => String(s.id) === String(requestedPersonId))
+          : null;
+        const defaultPerson =
+          requestedPerson || personList.find((s) => Boolean(s.photo)) || personList[0] || null;
+        if (defaultPerson) {
+          setPreviewStudentId(String(defaultPerson.id));
         }
 
         if (matched) {
@@ -140,6 +194,11 @@ export const SchoolTemplateSettings = () => {
                 : [],
             },
           });
+        } else {
+          setExistingTemplate(null);
+          setSidePreviewUrls({ front: '', back: '' });
+          setSideSvgContents({ front: '', back: '' });
+          setFieldMappings(makeDefaultMappings());
         }
       } catch (err) {
         if (!cancelled) {
@@ -154,26 +213,48 @@ export const SchoolTemplateSettings = () => {
     return () => {
       cancelled = true;
     };
-  }, [effectiveSchoolId, role]);
+  }, [effectiveSchoolId, role, effectiveTarget, isTeacherMode]);
+
+  useEffect(() => {
+    if (!requestedPersonId || students.length === 0) return;
+    const match = students.find((s) => String(s.id) === String(requestedPersonId));
+    if (match) {
+      setPreviewStudentId(String(match.id));
+    }
+  }, [requestedPersonId, students]);
 
   const previewStudent =
     students.find((s) => String(s.id) === String(previewStudentId)) ||
-    students[0] || {
-      first_name: 'Anshika',
-      last_name: 'Kumari',
-      full_name: 'Anshika Kumari',
-      class_name: 'Class 10',
-      section_name: 'A',
-      roll_number: '1',
-      admission_number: 'ADM-2026-001',
-      father_name: 'Rajesh Kumar',
-      mother_name: 'Sunita Devi',
-      dob: '2012-05-14',
-      blood_group: 'O+',
-      emergency_contact: '9876543210',
-      address: 'Gopaldih, Giridih',
-      session_name: '2025-2026',
-    };
+    students[0] ||
+    (isTeacherMode
+      ? {
+          first_name: 'Piyush',
+          last_name: 'Raj',
+          full_name: 'Piyush Raj',
+          employee_id: 'TCH-001',
+          designation: 'Faculty Teacher',
+          qualification: 'M.Sc, B.Ed',
+          dob: '1990-05-14',
+          blood_group: 'O+',
+          phone: '9876543210',
+          address: 'Gopaldih, Giridih',
+        }
+      : {
+          first_name: 'Anshika',
+          last_name: 'Kumari',
+          full_name: 'Anshika Kumari',
+          class_name: 'Class 10',
+          section_name: 'A',
+          roll_number: '1',
+          admission_number: 'ADM-2026-001',
+          father_name: 'Rajesh Kumar',
+          mother_name: 'Sunita Devi',
+          dob: '2012-05-14',
+          blood_group: 'O+',
+          emergency_contact: '9876543210',
+          address: 'Gopaldih, Giridih',
+          session_name: '2025-2026',
+        });
 
   const readImageAspectRatio = (file) =>
     new Promise((resolve) => {
@@ -191,7 +272,19 @@ export const SchoolTemplateSettings = () => {
       img.src = url;
     });
 
-  const runDetectionForFile = async (side, file) => {
+  const isSupportedTemplateFile = (file) => {
+    if (!file || !file.name) return false;
+    const baseName = file.name.split('/').pop().split('\\').pop();
+    if (!baseName || baseName.startsWith('.')) return false;
+    const ext = baseName.toLowerCase();
+    return (
+      ext.endsWith('.svg') ||
+      ['.png', '.jpg', '.jpeg', '.webp'].some((s) => ext.endsWith(s)) ||
+      (file.type || '').startsWith('image/')
+    );
+  };
+
+  const detectFileMetadata = async (file) => {
     const lowerName = (file.name || '').toLowerCase();
     const isSvg = lowerName.endsWith('.svg') || (file.type || '').includes('svg');
 
@@ -200,45 +293,42 @@ export const SchoolTemplateSettings = () => {
       const svgMeta = detectSvgTemplateFields(rawText);
       let finalMeta = svgMeta;
 
-      // Also ask backend detector if SVG DOM yielded nothing
       if (!svgMeta.fields?.length && !svgMeta.tokenCount && !svgMeta.photoBox) {
         const fd = new FormData();
         fd.append('file', file);
+        fd.append('target_type', effectiveTarget);
         const res = await idcardApi.detectFields(fd).catch(() => null);
         if (res?.data) {
           finalMeta = { ...svgMeta, ...res.data };
         }
       }
 
-      setSideSvgContents((prev) => ({ ...prev, [side]: finalMeta.svgContent || rawText }));
-      setFieldMappings((prev) => ({
-        ...prev,
-        [side]: {
-          aspectRatio: finalMeta.aspectRatio || 0.6538,
-          photoBox: finalMeta.photoBox || null,
-          fields: finalMeta.fields || [],
-        },
-      }));
-
+      const aspectRatio = finalMeta.aspectRatio || 0.6538;
       const parts = [];
       if (finalMeta.fields?.length) parts.push(`${finalMeta.fields.length} label field(s)`);
       if (finalMeta.tokenCount) parts.push(`${finalMeta.tokenCount} SVG placeholder token(s)`);
       if (finalMeta.photoBox) parts.push('Photo Box');
-      setDetectedSummary((prev) => ({
-        ...prev,
-        [side]: parts.length
+
+      return {
+        svgContent: finalMeta.svgContent || rawText,
+        sideMapping: {
+          aspectRatio,
+          photoBox: finalMeta.photoBox || null,
+          fields: finalMeta.fields || [],
+        },
+        layout: aspectRatio > 1.05 ? 'horizontal' : 'vertical',
+        summary: parts.length
           ? `Detected ${parts.join(' + ')}`
           : 'SVG loaded. Add or drag fields on the preview to map custom text slots.',
-      }));
-      return;
+      };
     }
 
-    // Raster image (PNG, JPG, WEBP)
     const [browserAspect, detectRes] = await Promise.all([
       readImageAspectRatio(file),
       (() => {
         const fd = new FormData();
         fd.append('file', file);
+        fd.append('target_type', effectiveTarget);
         return idcardApi.detectFields(fd).catch(() => null);
       })(),
     ]);
@@ -247,26 +337,164 @@ export const SchoolTemplateSettings = () => {
     const fields = Array.isArray(detected.fields) ? detected.fields : [];
     const photoBox = detected.photoBox || null;
     const aspectRatio = Number(detected.aspectRatio) || browserAspect || 0.6538;
+    const summaryParts = [];
+    if (fields.length) summaryParts.push(`${fields.length} field(s)`);
+    if (photoBox) summaryParts.push('Photo Box');
 
-    setSideSvgContents((prev) => ({ ...prev, [side]: '' }));
-    setFieldMappings((prev) => ({
-      ...prev,
-      [side]: {
+    return {
+      svgContent: '',
+      sideMapping: {
         aspectRatio,
         photoBox,
         fields,
       },
-    }));
-
-    const summaryParts = [];
-    if (fields.length) summaryParts.push(`${fields.length} field(s)`);
-    if (photoBox) summaryParts.push('Photo Box');
-    setDetectedSummary((prev) => ({
-      ...prev,
-      [side]: summaryParts.length
+      layout: aspectRatio > 1.05 ? 'horizontal' : 'vertical',
+      summary: summaryParts.length
         ? `Auto-detected ${summaryParts.join(' + ')} and filled with student data`
         : 'Template uploaded. No text labels detected automatically—use "+ Add Field" or "Add Photo Box" below.',
+    };
+  };
+
+  const runDetectionForFile = async (side, file) => {
+    const meta = await detectFileMetadata(file);
+    setSideSvgContents((prev) => ({ ...prev, [side]: meta.svgContent }));
+    setFieldMappings((prev) => ({
+      ...prev,
+      [side]: meta.sideMapping,
     }));
+    setDetectedSummary((prev) => ({
+      ...prev,
+      [side]: meta.summary,
+    }));
+  };
+
+  const handleSampleFilesUpload = async (event) => {
+    const allFiles = Array.from(event.target.files || []);
+    event.target.value = '';
+    const validFiles = allFiles.filter(isSupportedTemplateFile);
+    if (validFiles.length === 0) {
+      setErrorMsg('No supported SVG, PNG, JPG, or WEBP sample images found in selection.');
+      return;
+    }
+
+    setErrorMsg('');
+    setStatusMsg('');
+    setUploadingSamples(true);
+    setSampleUploadProgress({ current: 0, total: validFiles.length });
+
+    let savedCount = 0;
+    const newlySaved = [];
+
+    for (let idx = 0; idx < validFiles.length; idx += 1) {
+      const file = validFiles[idx];
+      setSampleUploadProgress({ current: idx + 1, total: validFiles.length });
+      try {
+        const meta = await detectFileMetadata(file);
+        const cleanName = file.name.replace(/\.[^/.]+$/, '').slice(0, 95) || `Sample ${idx + 1}`;
+        const formData = new FormData();
+        formData.append('name', cleanName);
+        formData.append('layout', meta.layout);
+        formData.append('is_sample', 'true');
+        formData.append('is_default', 'false');
+        formData.append(
+          'field_mappings',
+          JSON.stringify({ front: meta.sideMapping, back: { ...EMPTY_SIDE_MAPPING, fields: [] } })
+        );
+        formData.append('front_svg_content', meta.svgContent || '');
+        formData.append('front_template', file);
+
+        const res = await idcardApi.createTemplate(formData);
+        if (res?.data) {
+          newlySaved.push(res.data);
+          savedCount += 1;
+        }
+      } catch (err) {
+        console.warn(`Skipped sample ${file.name}:`, err);
+      }
+    }
+
+    if (newlySaved.length > 0) {
+      setSampleTemplates((prev) => [...newlySaved.reverse(), ...prev]);
+      setStatusMsg(
+        `Saved ${savedCount} sample template(s)! Click any sample to preview, then click "Save & Apply Template" to apply.`
+      );
+    } else {
+      setErrorMsg('Could not upload sample templates. Please verify the selected image files.');
+    }
+
+    setUploadingSamples(false);
+    setSampleUploadProgress({ current: 0, total: 0 });
+  };
+
+  const handleSelectSampleTemplate = (sample) => {
+    if (!sample) return;
+    const targetSide = activeSide === 'back' ? 'back' : 'front';
+    setErrorMsg('');
+    revokeSideBlobUrl(targetSide);
+    setSideFiles((prev) => ({ ...prev, [targetSide]: null }));
+    setClearedSides((prev) => ({ ...prev, [targetSide]: false }));
+    setSelectedSamples((prev) => ({ ...prev, [targetSide]: sample.id }));
+
+    const sampleUrl =
+      targetSide === 'back'
+        ? sample.back_template || sample.front_template || ''
+        : sample.front_template || '';
+    const sampleSvg =
+      targetSide === 'back'
+        ? sample.back_svg_content || sample.front_svg_content || ''
+        : sample.front_svg_content || '';
+
+    setSidePreviewUrls((prev) => ({
+      ...prev,
+      [targetSide]: sampleUrl,
+    }));
+    setSideSvgContents((prev) => ({
+      ...prev,
+      [targetSide]: sampleSvg,
+    }));
+
+    const sourceSideMap =
+      targetSide === 'back' &&
+      (sample.field_mappings?.back?.fields?.length || sample.field_mappings?.back?.photoBox)
+        ? sample.field_mappings.back
+        : sample.field_mappings?.front || {};
+
+    const nextSideMap = {
+      ...EMPTY_SIDE_MAPPING,
+      ...sourceSideMap,
+      fields: Array.isArray(sourceSideMap.fields) ? sourceSideMap.fields : [],
+    };
+
+    setFieldMappings((prev) => ({
+      ...prev,
+      [targetSide]: nextSideMap,
+    }));
+    setSelectedItemId(nextSideMap.fields[0]?.id || null);
+
+    setDetectedSummary((prev) => ({
+      ...prev,
+      [targetSide]: `Sample "${sample.name}" selected for ${targetSide === 'front' ? 'Front Side' : 'Back Side'} (${nextSideMap.fields.length} field(s)).`,
+    }));
+    setStatusMsg(
+      `Selected sample "${sample.name}" for ${targetSide === 'front' ? 'Front Side' : 'Back Side'}. Click "Save & Apply Template" when ready.`
+    );
+  };
+
+  const handleDeleteSampleTemplate = async (sample, event) => {
+    event?.stopPropagation();
+    if (!sample?.id) return;
+    if (!window.confirm(`Delete saved sample "${sample.name}"?`)) return;
+    try {
+      await idcardApi.deleteTemplate(sample.id);
+      setSampleTemplates((prev) => prev.filter((item) => item.id !== sample.id));
+      setSelectedSamples((prev) => ({
+        front: prev.front === sample.id ? null : prev.front,
+        back: prev.back === sample.id ? null : prev.back,
+      }));
+      setStatusMsg(`Removed sample "${sample.name}" from saved samples.`);
+    } catch (err) {
+      setErrorMsg(err.response?.data?.detail || 'Failed to delete sample template.');
+    }
   };
 
   const handleTemplateSelect = async (side, event) => {
@@ -274,23 +502,20 @@ export const SchoolTemplateSettings = () => {
     if (!file) return;
     event.target.value = '';
 
-    const ext = (file.name || '').toLowerCase();
-    const isValid =
-      ext.endsWith('.svg') ||
-      file.type.startsWith('image/') ||
-      ['.png', '.jpg', '.jpeg', '.webp'].some((s) => ext.endsWith(s));
-
-    if (!isValid) {
+    if (!isSupportedTemplateFile(file)) {
       setErrorMsg('Please select a valid SVG, PNG, JPG, JPEG, or WEBP template file.');
       return;
     }
 
     setErrorMsg('');
     setStatusMsg('');
+    setSelectedSamples((prev) => ({ ...prev, [side]: null }));
     setActiveSide(side);
     setDetecting(true);
 
+    revokeSideBlobUrl(side);
     const objectUrl = URL.createObjectURL(file);
+    blobUrlsRef.current[side] = objectUrl;
     setSideFiles((prev) => ({ ...prev, [side]: file }));
     setSidePreviewUrls((prev) => ({ ...prev, [side]: objectUrl }));
     setClearedSides((prev) => ({ ...prev, [side]: false }));
@@ -305,6 +530,8 @@ export const SchoolTemplateSettings = () => {
   };
 
   const handleClearSide = (side) => {
+    revokeSideBlobUrl(side);
+    setSelectedSamples((prev) => ({ ...prev, [side]: null }));
     setSideFiles((prev) => ({ ...prev, [side]: null }));
     setSidePreviewUrls((prev) => ({ ...prev, [side]: '' }));
     setSideSvgContents((prev) => ({ ...prev, [side]: '' }));
@@ -331,6 +558,13 @@ export const SchoolTemplateSettings = () => {
     }));
   };
 
+  const handleUpdateAllFieldsStyle = (patch) => {
+    updateCurrentSide((sideMap) => ({
+      ...sideMap,
+      fields: sideMap.fields.map((f) => ({ ...f, ...patch })),
+    }));
+  };
+
   const handleDeleteField = (fieldId) => {
     updateCurrentSide((sideMap) => ({
       ...sideMap,
@@ -340,7 +574,7 @@ export const SchoolTemplateSettings = () => {
   };
 
   const handleAddField = () => {
-    const opt = STUDENT_FIELD_OPTIONS.find((o) => o.key === newFieldKey) || STUDENT_FIELD_OPTIONS[0];
+    const opt = fieldOptions.find((o) => o.key === newFieldKey) || fieldOptions[0];
     updateCurrentSide((sideMap) => {
       const idx = sideMap.fields.length;
       const newField = {
@@ -419,7 +653,14 @@ export const SchoolTemplateSettings = () => {
       if (role === 'admin' && targetSchoolId) {
         formData.append('school_id', String(targetSchoolId));
       }
-      formData.append('name', `${school?.name || 'School'} Custom Template`);
+      if (selectedSamples.front && !sideFiles.front && !clearedSides.front) {
+        formData.append('source_front_template_id', String(selectedSamples.front));
+      }
+      if (selectedSamples.back && !sideFiles.back && !clearedSides.back) {
+        formData.append('source_back_template_id', String(selectedSamples.back));
+      }
+      formData.append('name', `${school?.name || 'School'} Custom ${isTeacherMode ? 'Teacher' : 'Student'} Template`);
+      formData.append('target_type', effectiveTarget);
       formData.append('layout', inferredLayout);
       formData.append('is_default', 'true');
       formData.append('field_mappings', JSON.stringify(fieldMappings));
@@ -443,13 +684,16 @@ export const SchoolTemplateSettings = () => {
         : await idcardApi.createTemplate(formData);
 
       setExistingTemplate(res.data);
+      setSelectedSamples({ front: null, back: null });
       setSideFiles({ front: null, back: null });
       setClearedSides({ front: false, back: false });
       setSidePreviewUrls({
         front: res.data.front_template || '',
         back: res.data.back_template || '',
       });
-      setStatusMsg('Template saved! Every student ID card preview for this school will now auto-fill using this template.');
+      setStatusMsg(
+        `Template saved! Every ${isTeacherMode ? 'teacher' : 'student'} ID card preview for this school will now auto-fill using this template.`
+      );
     } catch (err) {
       setErrorMsg(
         err.response?.data?.detail ||
@@ -463,12 +707,20 @@ export const SchoolTemplateSettings = () => {
 
   const currentMap = fieldMappings[activeSide] || EMPTY_SIDE_MAPPING;
   const currentFields = currentMap.fields || [];
-  const selectedField = currentFields.find((f) => f.id === selectedItemId) || null;
+  const selectedField = currentFields.find((f) => f.id === selectedItemId) || currentFields[0] || null;
   const hasCurrentTemplate = Boolean(
     sidePreviewUrls[activeSide] || sideSvgContents[activeSide]
   );
 
   const handleGoBack = () => {
+    if (isTeacherMode) {
+      if (role === 'admin' && effectiveSchoolId) {
+        navigate(`/admin/schools/${effectiveSchoolId}/teachers`);
+      } else {
+        navigate('/school/teachers');
+      }
+      return;
+    }
     if (role === 'admin' && effectiveSchoolId) {
       navigate(`/admin/schools/${effectiveSchoolId}/students`);
     } else {
@@ -476,10 +728,33 @@ export const SchoolTemplateSettings = () => {
     }
   };
 
-  if (loading) {
+  if (loading && !school && !existingTemplate) {
     return (
-      <div className="glass-card" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
-        Loading school ID card template setup...
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+        <div className="page-header" style={{ marginBottom: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleGoBack}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+            >
+              <ArrowLeft size={16} /> Back
+            </button>
+            <div>
+              <h1 className="page-title" style={{ margin: 0 }}>
+                ID Card Template Setup
+              </h1>
+              <p className="page-subtitle" style={{ margin: 0 }}>
+                Preparing saved templates and live preview...
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="glass-card" style={{ padding: '2rem', opacity: 0.72 }}>
+          <div style={{ width: '45%', height: '20px', borderRadius: '6px', background: 'var(--bg-card-subtle)', marginBottom: '0.85rem' }} />
+          <div style={{ width: '100%', height: '220px', borderRadius: '12px', background: 'var(--bg-card-subtle)' }} />
+        </div>
       </div>
     );
   }
@@ -495,13 +770,18 @@ export const SchoolTemplateSettings = () => {
             onClick={handleGoBack}
             style={{ marginBottom: '0.6rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
           >
-            <ArrowLeft size={15} /> Back to Students
+            <ArrowLeft size={15} /> {isTeacherMode ? 'Back to Teachers' : 'Back to Students'}
           </button>
           <h1 className="page-title" style={{ marginBottom: '0.2rem' }}>
-            {school?.name ? `${school.name} — ID Card Template` : 'School ID Card Template'}
+            {school?.name
+              ? `${school.name} — ${isTeacherMode ? 'Teacher ID Card Template' : 'Student ID Card Template'}`
+              : isTeacherMode
+              ? 'Teacher ID Card Template'
+              : 'School ID Card Template'}
           </h1>
           <p className="page-subtitle" style={{ margin: 0 }}>
-            Upload an SVG, PNG, JPG, or WEBP ID card design. Printed fields and photo box are automatically detected and filled with student details.
+            Upload an SVG, PNG, JPG, or WEBP ID card design. Printed fields and photo box are automatically detected and filled with{' '}
+            {isTeacherMode ? 'teacher' : 'student'} details.
           </p>
         </div>
 
@@ -595,24 +875,59 @@ export const SchoolTemplateSettings = () => {
             />
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '0.75rem' }}>
-              {/* Front Side Upload Box */}
+              {/* Front Side Upload Box (Click to activate Front Side for samples & preview) */}
               <div
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setActiveSide('front');
+                  setSelectedItemId(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveSide('front');
+                    setSelectedItemId(null);
+                  }
+                }}
                 style={{
-                  border: `1.5px dashed ${activeSide === 'front' ? 'var(--primary)' : 'var(--border-color)'}`,
+                  border: `1.5px ${activeSide === 'front' ? 'solid var(--primary)' : 'dashed var(--border-color)'}`,
                   borderRadius: '12px',
                   padding: '0.9rem',
-                  background: 'var(--bg-glass)',
+                  background: activeSide === 'front' ? 'rgba(var(--primary-rgb, 108, 92, 231), 0.08)' : 'var(--bg-glass)',
+                  boxShadow: activeSide === 'front' ? '0 0 0 2px rgba(var(--primary-rgb, 108, 92, 231), 0.16)' : 'none',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '0.55rem',
+                  cursor: 'pointer',
+                  transition: 'all 0.18s ease',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>Front Side</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>Front Side</span>
+                    {activeSide === 'front' && (
+                      <span
+                        style={{
+                          fontSize: '0.62rem',
+                          fontWeight: 700,
+                          padding: '1px 6px',
+                          borderRadius: '999px',
+                          background: 'var(--primary, #6C5CE7)',
+                          color: '#ffffff',
+                        }}
+                      >
+                        Active
+                      </span>
+                    )}
+                  </div>
                   {(sidePreviewUrls.front || sideSvgContents.front) && (
                     <button
                       type="button"
-                      onClick={() => handleClearSide('front')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleClearSide('front');
+                      }}
                       style={{ fontSize: '0.72rem', fontWeight: 600, color: '#e11d48', cursor: 'pointer' }}
                     >
                       Remove
@@ -621,9 +936,12 @@ export const SchoolTemplateSettings = () => {
                 </div>
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
+                  className={`btn btn-sm ${activeSide === 'front' ? 'btn-primary' : 'btn-secondary'}`}
                   disabled={detecting}
-                  onClick={() => frontInputRef.current?.click()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    frontInputRef.current?.click();
+                  }}
                   style={{ width: '100%', justifyContent: 'center', gap: '0.4rem' }}
                 >
                   <Upload size={14} />
@@ -637,24 +955,59 @@ export const SchoolTemplateSettings = () => {
                 )}
               </div>
 
-              {/* Back Side Upload Box */}
+              {/* Back Side Upload Box (Click to activate Back Side for samples & preview) */}
               <div
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setActiveSide('back');
+                  setSelectedItemId(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveSide('back');
+                    setSelectedItemId(null);
+                  }
+                }}
                 style={{
-                  border: `1.5px dashed ${activeSide === 'back' ? 'var(--primary)' : 'var(--border-color)'}`,
+                  border: `1.5px ${activeSide === 'back' ? 'solid var(--primary)' : 'dashed var(--border-color)'}`,
                   borderRadius: '12px',
                   padding: '0.9rem',
-                  background: 'var(--bg-glass)',
+                  background: activeSide === 'back' ? 'rgba(var(--primary-rgb, 108, 92, 231), 0.08)' : 'var(--bg-glass)',
+                  boxShadow: activeSide === 'back' ? '0 0 0 2px rgba(var(--primary-rgb, 108, 92, 231), 0.16)' : 'none',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '0.55rem',
+                  cursor: 'pointer',
+                  transition: 'all 0.18s ease',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>Back Side (Optional)</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>Back Side (Optional)</span>
+                    {activeSide === 'back' && (
+                      <span
+                        style={{
+                          fontSize: '0.62rem',
+                          fontWeight: 700,
+                          padding: '1px 6px',
+                          borderRadius: '999px',
+                          background: 'var(--primary, #6C5CE7)',
+                          color: '#ffffff',
+                        }}
+                      >
+                        Active
+                      </span>
+                    )}
+                  </div>
                   {(sidePreviewUrls.back || sideSvgContents.back) && (
                     <button
                       type="button"
-                      onClick={() => handleClearSide('back')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleClearSide('back');
+                      }}
                       style={{ fontSize: '0.72rem', fontWeight: 600, color: '#e11d48', cursor: 'pointer' }}
                     >
                       Remove
@@ -663,9 +1016,12 @@ export const SchoolTemplateSettings = () => {
                 </div>
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
+                  className={`btn btn-sm ${activeSide === 'back' ? 'btn-primary' : 'btn-secondary'}`}
                   disabled={detecting}
-                  onClick={() => backInputRef.current?.click()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    backInputRef.current?.click();
+                  }}
                   style={{ width: '100%', justifyContent: 'center', gap: '0.4rem' }}
                 >
                   <Upload size={14} />
@@ -684,6 +1040,220 @@ export const SchoolTemplateSettings = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', fontWeight: 600, color: 'var(--primary)' }}>
                 <ScanSearch size={16} className="spin-icon" />
                 <span>Scanning template labels & photo box automatically...</span>
+              </div>
+            )}
+          </div>
+
+          {/* Sample Templates Library (Folder / Multi-file Upload & One-Click Select) */}
+          <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                  <Layers size={17} style={{ color: 'var(--primary)' }} /> Sample Templates ({sampleTemplates.length})
+                </h3>
+                <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                  Selecting for:{' '}
+                  <strong style={{ color: 'var(--primary, #6C5CE7)' }}>
+                    {activeSide === 'front' ? 'Front Side' : 'Back Side'}
+                  </strong>{' '}
+                  (click Front Side or Back Side box above to switch)
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <input
+                  ref={sampleFolderInputRef}
+                  type="file"
+                  webkitdirectory=""
+                  directory=""
+                  multiple
+                  accept=".svg,image/svg+xml,image/png,image/jpeg,image/webp,image/*"
+                  onChange={handleSampleFilesUpload}
+                  style={{ display: 'none' }}
+                />
+                <input
+                  ref={sampleFilesInputRef}
+                  type="file"
+                  multiple
+                  accept=".svg,image/svg+xml,image/png,image/jpeg,image/webp,image/*"
+                  onChange={handleSampleFilesUpload}
+                  style={{ display: 'none' }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm btn-accent-primary"
+                  disabled={uploadingSamples}
+                  onClick={() => sampleFolderInputRef.current?.click()}
+                  style={{ gap: '0.35rem' }}
+                  title="Select an entire folder of ID card sample images"
+                >
+                  <FolderUp size={14} />
+                  <span>{uploadingSamples ? `Uploading ${sampleUploadProgress.current}/${sampleUploadProgress.total}` : 'Upload Folder'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={uploadingSamples}
+                  onClick={() => sampleFilesInputRef.current?.click()}
+                  style={{ gap: '0.3rem' }}
+                  title="Select one or more sample card files"
+                >
+                  <Plus size={14} />
+                  <span>Files</span>
+                </button>
+              </div>
+            </div>
+
+            {sampleTemplates.length === 0 ? (
+              <div
+                style={{
+                  border: '1.5px dashed var(--border-color)',
+                  borderRadius: '12px',
+                  padding: '1.15rem 1rem',
+                  textAlign: 'center',
+                  fontSize: '0.78rem',
+                  color: 'var(--text-muted)',
+                  background: 'var(--bg-glass)',
+                }}
+              >
+                No saved sample templates yet. Use <strong>Upload Folder</strong> or <strong>Files</strong> to save your ID card designs permanently here.
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))',
+                  gap: '0.65rem',
+                  maxHeight: '260px',
+                  overflowY: 'auto',
+                  paddingRight: '0.2rem',
+                }}
+              >
+                {sampleTemplates.map((sample) => {
+                  const isFrontSelected = String(selectedSamples.front) === String(sample.id);
+                  const isBackSelected = String(selectedSamples.back) === String(sample.id);
+                  const isSelected = activeSide === 'back' ? isBackSelected : isFrontSelected;
+                  return (
+                    <div
+                      key={sample.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleSelectSampleTemplate(sample)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectSampleTemplate(sample);
+                        }
+                      }}
+                      title={`Click to select sample: ${sample.name}`}
+                      style={{
+                        position: 'relative',
+                        borderRadius: '12px',
+                        padding: '0.4rem',
+                        cursor: 'pointer',
+                        background: isSelected ? 'rgba(var(--primary-rgb, 108, 92, 231), 0.14)' : 'var(--bg-glass)',
+                        border: `1.5px solid ${isSelected ? 'var(--primary, #6C5CE7)' : 'var(--border-color)'}`,
+                        boxShadow: isSelected ? '0 0 0 2px rgba(var(--primary-rgb, 108, 92, 231), 0.25)' : 'none',
+                        transition: 'all 0.18s ease',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.35rem',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteSampleTemplate(sample, e)}
+                        title={`Delete sample ${sample.name}`}
+                        aria-label={`Delete sample ${sample.name}`}
+                        style={{
+                          position: 'absolute',
+                          top: '6px',
+                          right: '6px',
+                          zIndex: 3,
+                          width: '22px',
+                          height: '22px',
+                          borderRadius: '50%',
+                          background: 'rgba(15, 23, 42, 0.72)',
+                          color: '#fda4af',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          border: '1px solid rgba(255,255,255,0.18)',
+                        }}
+                      >
+                        <Trash2 size={11} />
+                      </button>
+
+                      {(isFrontSelected || isBackSelected) && (
+                        <span
+                          style={{
+                            position: 'absolute',
+                            top: '6px',
+                            left: '6px',
+                            zIndex: 3,
+                            height: '20px',
+                            padding: '0 6px',
+                            borderRadius: '999px',
+                            background: isSelected ? 'var(--primary, #6C5CE7)' : 'var(--accent-secondary, #00BFA6)',
+                            color: '#ffffff',
+                            fontSize: '0.62rem',
+                            fontWeight: 800,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '2px',
+                            boxShadow: '0 2px 6px rgba(0,0,0,0.28)',
+                          }}
+                        >
+                          <Check size={10} />
+                          {isFrontSelected && isBackSelected ? 'F+B' : isFrontSelected ? 'Front' : 'Back'}
+                        </span>
+                      )}
+
+                      <div
+                        style={{
+                          width: '100%',
+                          height: '96px',
+                          borderRadius: '8px',
+                          overflow: 'hidden',
+                          background: 'var(--bg-secondary)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {sample.front_template ? (
+                          <img
+                            src={sample.front_template}
+                            alt={sample.name}
+                            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                            loading="lazy"
+                          />
+                        ) : sample.front_svg_content ? (
+                          <div
+                            style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px' }}
+                            dangerouslySetInnerHTML={{ __html: sample.front_svg_content }}
+                          />
+                        ) : (
+                          <ImageIcon size={20} style={{ color: 'var(--text-muted)' }} />
+                        )}
+                      </div>
+
+                      <div
+                        style={{
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          color: 'var(--text-primary)',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          padding: '0 0.15rem',
+                        }}
+                      >
+                        {sample.name}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -718,7 +1288,7 @@ export const SchoolTemplateSettings = () => {
                 disabled={!hasCurrentTemplate}
                 style={{ flex: '1 1 170px', padding: '0.45rem 0.7rem', fontSize: '0.82rem' }}
               >
-                {STUDENT_FIELD_OPTIONS.map((opt) => (
+                {fieldOptions.map((opt) => (
                   <option key={opt.key} value={opt.key}>
                     {opt.label}
                   </option>
@@ -735,115 +1305,370 @@ export const SchoolTemplateSettings = () => {
               </button>
             </div>
 
-            {/* Field Pills */}
+            {/* Field Pills with Inline Font Size & Color Controls */}
             {currentFields.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: '260px', overflowY: 'auto' }}>
-                {currentFields.map((field) => {
-                  const isSelected = selectedItemId === field.id;
-                  return (
-                    <div
-                      key={field.id}
-                      onClick={() => setSelectedItemId(field.id)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '0.5rem',
-                        padding: '0.45rem 0.65rem',
-                        borderRadius: '8px',
-                        border: `1px solid ${isSelected ? 'var(--primary)' : 'var(--border-color)'}`,
-                        background: isSelected ? 'var(--primary-light)' : 'var(--bg-glass)',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                          {field.label}
+              <>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem',
+                    padding: '0.5rem 0.65rem',
+                    borderRadius: '10px',
+                    background: 'var(--bg-glass)',
+                    border: '1px solid var(--border-color)',
+                  }}
+                >
+                  <span style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    Apply to All Fields:
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                      Value Color
+                      <input
+                        type="color"
+                        value={selectedField?.color?.startsWith('#') ? selectedField.color : '#111827'}
+                        onChange={(e) => handleUpdateAllFieldsStyle({ color: e.target.value })}
+                        title="Set value font color for all fields"
+                        style={{ width: '26px', height: '24px', padding: '1px', borderRadius: '6px', cursor: 'pointer' }}
+                      />
+                    </label>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                      Field Color
+                      <input
+                        type="color"
+                        value={selectedField?.labelColor?.startsWith('#') ? selectedField.labelColor : '#111827'}
+                        onChange={(e) => handleUpdateAllFieldsStyle({ labelColor: e.target.value })}
+                        title="Set field label color for all fields"
+                        style={{ width: '26px', height: '24px', padding: '1px', borderRadius: '6px', cursor: 'pointer' }}
+                      />
+                    </label>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                      Size
+                      <input
+                        type="number"
+                        min="1.5"
+                        max="8"
+                        step="0.1"
+                        value={selectedField?.fontSizePct || 2.8}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (!Number.isNaN(v) && v >= 1.2 && v <= 9) {
+                            handleUpdateAllFieldsStyle({ fontSizePct: Number(v.toFixed(1)) });
+                          }
+                        }}
+                        style={{ width: '58px', padding: '0.2rem 0.35rem', fontSize: '0.74rem' }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: '260px', overflowY: 'auto' }}>
+                  {currentFields.map((field) => {
+                    const isSelected = (selectedField?.id || selectedItemId) === field.id;
+                    return (
+                      <div
+                        key={field.id}
+                        onClick={() => setSelectedItemId(field.id)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '0.5rem',
+                          padding: '0.45rem 0.65rem',
+                          borderRadius: '8px',
+                          border: `1px solid ${isSelected ? 'var(--primary)' : 'var(--border-color)'}`,
+                          background: isSelected ? 'var(--primary-light)' : 'var(--bg-glass)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                            {field.label}
+                          </div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                            X: {field.xPct}% • Y: {field.yPct}% • Size: {field.fontSizePct || 2.8}%
+                          </div>
                         </div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                          X: {field.xPct}% • Y: {field.yPct}% • Size: {field.fontSizePct}%
+
+                        <div
+                          style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="color"
+                            value={field.color?.startsWith('#') ? field.color : '#111827'}
+                            onChange={(e) => handleUpdateField(field.id, { color: e.target.value })}
+                            title={`Change ${field.label} font color`}
+                            style={{ width: '24px', height: '24px', padding: '1px', borderRadius: '6px', cursor: 'pointer' }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateField(field.id, {
+                                fontSizePct: Number(Math.max(1.5, (field.fontSizePct || 2.8) - 0.2).toFixed(1)),
+                              })
+                            }
+                            title="Decrease font size"
+                            style={{
+                              width: '22px',
+                              height: '22px',
+                              borderRadius: '6px',
+                              border: '1px solid var(--border-color)',
+                              color: 'var(--text-primary)',
+                              fontSize: '0.78rem',
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            -
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateField(field.id, {
+                                fontSizePct: Number(Math.min(8.0, (field.fontSizePct || 2.8) + 0.2).toFixed(1)),
+                              })
+                            }
+                            title="Increase font size"
+                            style={{
+                              width: '22px',
+                              height: '22px',
+                              borderRadius: '6px',
+                              border: '1px solid var(--border-color)',
+                              color: 'var(--text-primary)',
+                              fontSize: '0.78rem',
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            +
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteField(field.id)}
+                            title="Remove Field"
+                            style={{ color: '#e11d48', padding: '4px' }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteField(field.id);
-                        }}
-                        title="Remove Field"
-                        style={{ color: '#e11d48', padding: '4px' }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
 
-            {/* Selected Field Typography Controls */}
+            {/* Selected Field Manual Typography & Colors (Field Label + Value) */}
             {selectedField && (
               <div
                 style={{
                   borderTop: '1px solid var(--border-color)',
-                  paddingTop: '0.75rem',
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
-                  gap: '0.6rem',
+                  paddingTop: '0.8rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.75rem',
                 }}
               >
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '2px' }}>
-                    Font Size ({selectedField.fontSizePct}%)
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem' }}>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--primary, #6C5CE7)' }}>
+                    Editing: {selectedField.label}
+                  </span>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedField.showLabel)}
+                      onChange={(e) => handleUpdateField(selectedField.id, { showLabel: e.target.checked })}
+                      style={{ width: '14px', height: '14px', padding: 0 }}
+                    />
+                    Show Field Label on Card
                   </label>
-                  <input
-                    type="range"
-                    min="1.8"
-                    max="6"
-                    step="0.1"
-                    value={selectedField.fontSizePct || 2.8}
-                    onChange={(e) => handleUpdateField(selectedField.id, { fontSizePct: Number(e.target.value) })}
-                    style={{ width: '100%', padding: 0 }}
-                  />
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '2px' }}>
-                    Max Width ({selectedField.maxWidthPct || 65}%)
-                  </label>
-                  <input
-                    type="range"
-                    min="12"
-                    max="90"
-                    step="1"
-                    value={selectedField.maxWidthPct || 65}
-                    onChange={(e) => handleUpdateField(selectedField.id, { maxWidthPct: Number(e.target.value) })}
-                    style={{ width: '100%', padding: 0 }}
-                  />
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+
+                {selectedField.showLabel && (
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '2px' }}>
-                      Ink Color
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>
+                      Field Label Text
                     </label>
                     <input
-                      type="color"
-                      value={selectedField.color?.startsWith('#') ? selectedField.color : '#111827'}
-                      onChange={(e) => handleUpdateField(selectedField.id, { color: e.target.value })}
-                      style={{ width: '38px', height: '30px', padding: '2px' }}
+                      type="text"
+                      value={selectedField.label || ''}
+                      onChange={(e) => handleUpdateField(selectedField.id, { label: e.target.value })}
+                      style={{ width: '100%', padding: '0.35rem 0.6rem', fontSize: '0.8rem' }}
                     />
                   </div>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${(selectedField.fontWeight || 700) >= 700 ? 'btn-primary' : 'btn-outline'}`}
-                    onClick={() =>
-                      handleUpdateField(selectedField.id, {
-                        fontWeight: (selectedField.fontWeight || 700) >= 700 ? 500 : 700,
-                      })
-                    }
-                    style={{ marginTop: '14px' }}
-                  >
-                    Bold
-                  </button>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '0.65rem' }}>
+                  {/* Value Font Color */}
+                  <div style={{ padding: '0.5rem', borderRadius: '8px', background: 'var(--bg-glass)', border: '1px solid var(--border-color)' }}>
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                      Value Color
+                    </label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      <input
+                        type="color"
+                        value={selectedField.color?.startsWith('#') ? selectedField.color : '#111827'}
+                        onChange={(e) => handleUpdateField(selectedField.id, { color: e.target.value })}
+                        style={{ width: '34px', height: '26px', padding: '1px', borderRadius: '6px', cursor: 'pointer' }}
+                      />
+                      {QUICK_INK_COLORS.map((hex) => (
+                        <button
+                          key={`val-${hex}`}
+                          type="button"
+                          onClick={() => handleUpdateField(selectedField.id, { color: hex })}
+                          title={`Set value color ${hex}`}
+                          style={{
+                            width: '18px',
+                            height: '18px',
+                            borderRadius: '50%',
+                            background: hex,
+                            border:
+                              (selectedField.color || '#111827').toLowerCase() === hex
+                                ? '2px solid var(--primary, #6C5CE7)'
+                                : '1px solid #94a3b8',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Field Label Color */}
+                  <div style={{ padding: '0.5rem', borderRadius: '8px', background: 'var(--bg-glass)', border: '1px solid var(--border-color)' }}>
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                      Field Label Color
+                    </label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      <input
+                        type="color"
+                        value={
+                          selectedField.labelColor?.startsWith('#')
+                            ? selectedField.labelColor
+                            : selectedField.color?.startsWith('#')
+                            ? selectedField.color
+                            : '#111827'
+                        }
+                        onChange={(e) =>
+                          handleUpdateField(selectedField.id, {
+                            labelColor: e.target.value,
+                            showLabel: true,
+                          })
+                        }
+                        style={{ width: '34px', height: '26px', padding: '1px', borderRadius: '6px', cursor: 'pointer' }}
+                      />
+                      {QUICK_INK_COLORS.map((hex) => (
+                        <button
+                          key={`lbl-${hex}`}
+                          type="button"
+                          onClick={() =>
+                            handleUpdateField(selectedField.id, {
+                              labelColor: hex,
+                              showLabel: true,
+                            })
+                          }
+                          title={`Set field label color ${hex}`}
+                          style={{
+                            width: '18px',
+                            height: '18px',
+                            borderRadius: '50%',
+                            background: hex,
+                            border:
+                              (selectedField.labelColor || selectedField.color || '#111827').toLowerCase() === hex
+                                ? '2px solid var(--primary, #6C5CE7)'
+                                : '1px solid #94a3b8',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))',
+                    gap: '0.6rem',
+                    alignItems: 'end',
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
+                      <label style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                        Font Size ({selectedField.fontSizePct || 2.8}%)
+                      </label>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <input
+                        type="range"
+                        min="1.5"
+                        max="8"
+                        step="0.1"
+                        value={selectedField.fontSizePct || 2.8}
+                        onChange={(e) => handleUpdateField(selectedField.id, { fontSizePct: Number(e.target.value) })}
+                        style={{ flex: 1, padding: 0 }}
+                      />
+                      <input
+                        type="number"
+                        min="1.5"
+                        max="8"
+                        step="0.1"
+                        value={selectedField.fontSizePct || 2.8}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          if (!Number.isNaN(v) && v >= 1.2 && v <= 9) {
+                            handleUpdateField(selectedField.id, { fontSizePct: Number(v.toFixed(1)) });
+                          }
+                        }}
+                        style={{ width: '54px', padding: '0.2rem 0.35rem', fontSize: '0.75rem' }}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '2px' }}>
+                      Max Width ({selectedField.maxWidthPct || 65}%)
+                    </label>
+                    <input
+                      type="range"
+                      min="12"
+                      max="90"
+                      step="1"
+                      value={selectedField.maxWidthPct || 65}
+                      onChange={(e) => handleUpdateField(selectedField.id, { maxWidthPct: Number(e.target.value) })}
+                      style={{ width: '100%', padding: 0 }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    {['left', 'center', 'right'].map((al) => (
+                      <button
+                        key={al}
+                        type="button"
+                        className={`btn btn-sm ${(selectedField.align || 'left') === al ? 'btn-primary' : 'btn-outline'}`}
+                        onClick={() => handleUpdateField(selectedField.id, { align: al })}
+                        style={{ padding: '0.25rem 0.45rem', minHeight: '28px', fontSize: '0.72rem', textTransform: 'capitalize' }}
+                      >
+                        {al[0].toUpperCase()}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${(selectedField.fontWeight || 700) >= 700 ? 'btn-primary' : 'btn-outline'}`}
+                      onClick={() =>
+                        handleUpdateField(selectedField.id, {
+                          fontWeight: (selectedField.fontWeight || 700) >= 700 ? 500 : 700,
+                        })
+                      }
+                      style={{ padding: '0.25rem 0.55rem', minHeight: '28px', fontSize: '0.72rem' }}
+                    >
+                      Bold
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -883,11 +1708,15 @@ export const SchoolTemplateSettings = () => {
                   value={previewStudentId}
                   onChange={(e) => setPreviewStudentId(e.target.value)}
                   style={{ width: '100%', padding: '0.38rem 0.65rem', fontSize: '0.8rem' }}
-                  title="Preview filled template with a student"
+                  title={`Preview filled template with a ${isTeacherMode ? 'teacher' : 'student'}`}
                 >
                   {students.map((st) => (
                     <option key={st.id} value={st.id}>
-                      {st.full_name || st.first_name} ({st.class_name || 'Student'}{st.roll_number ? ` • #${st.roll_number}` : ''})
+                      {st.full_name || st.first_name} (
+                      {isTeacherMode
+                        ? `${st.designation || 'Teacher'}${st.employee_id ? ` • ${st.employee_id}` : ''}`
+                        : `${st.class_name || 'Student'}${st.roll_number ? ` • #${st.roll_number}` : ''}`}
+                      )
                     </option>
                   ))}
                 </select>
@@ -902,10 +1731,10 @@ export const SchoolTemplateSettings = () => {
                 student={previewStudent}
                 school={school}
                 width={340}
+                className="id-card-preview template-editor-preview"
                 overrideMapping={currentMap}
                 overrideBackgroundUrl={sidePreviewUrls[activeSide]}
                 overrideSvgContent={sideSvgContents[activeSide]}
-                showPlaceholders
                 interactive
                 selectedId={selectedItemId}
                 onSelectItem={setSelectedItemId}

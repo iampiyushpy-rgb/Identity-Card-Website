@@ -1,12 +1,14 @@
 import React from 'react';
 
-export const StatsCard = ({ title, value, icon: Icon, color = '#4f46e5', trend, onClick, style = {}, className = '' }) => {
+export const StatsCard = ({ title, value, icon: Icon, color = '#6C5CE7', trend, onClick, onMouseEnter, onFocus, style = {}, className = '' }) => {
   const isClickable = typeof onClick === 'function';
 
   return (
     <div
       className={`stat-card ${isClickable ? 'clickable-stat-card' : ''} ${className}`}
       onClick={onClick}
+      onMouseEnter={onMouseEnter}
+      onFocus={onFocus}
       style={{
         '--accent-color': color,
         cursor: isClickable ? 'pointer' : 'default',

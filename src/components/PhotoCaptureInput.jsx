@@ -23,6 +23,7 @@ export const PhotoCaptureInput = ({
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [cameraLoading, setCameraLoading] = useState(false);
   const [cameraError, setCameraError] = useState('');
+  const [fileError, setFileError] = useState('');
 
   // Multi-camera states
   const [availableCameras, setAvailableCameras] = useState([]);
@@ -36,7 +37,7 @@ export const PhotoCaptureInput = ({
   const nativeCameraInputRef = useRef(null);
 
   // Helper to safely stop all media tracks
-  const stopCameraStream = () => {
+  const stopCameraStream = (skipState = false) => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => {
         try {
@@ -47,9 +48,11 @@ export const PhotoCaptureInput = ({
       });
       streamRef.current = null;
     }
-    setActiveStream(null);
-    setIsCameraActive(false);
-    setCameraLoading(false);
+    if (!skipState) {
+      setActiveStream(null);
+      setIsCameraActive(false);
+      setCameraLoading(false);
+    }
   };
 
   // Helper to enumerate video input devices
@@ -94,7 +97,7 @@ export const PhotoCaptureInput = ({
   // Cleanup camera stream when component unmounts
   useEffect(() => {
     return () => {
-      stopCameraStream();
+      stopCameraStream(true);
     };
   }, []);
 
@@ -280,9 +283,17 @@ export const PhotoCaptureInput = ({
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    setFileError('');
+
+    if (!/\.(jpe?g|png|webp|gif|bmp)$/i.test(file.name)) {
+      setFileError('Unsupported image format. Please choose a JPG, PNG, WEBP, GIF, or BMP file.');
+      e.target.value = '';
+      return;
+    }
 
     if (file.size > 5 * 1024 * 1024) {
-      alert('Photo size exceeds 5MB. Please choose a smaller image.');
+      setFileError('Photo size exceeds 5MB. Please choose a smaller image.');
+      e.target.value = '';
       return;
     }
 
@@ -295,6 +306,7 @@ export const PhotoCaptureInput = ({
 
   const handleRemove = () => {
     stopCameraStream();
+    setFileError('');
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (nativeCameraInputRef.current) nativeCameraInputRef.current.value = '';
     onPhotoRemoved();
@@ -395,7 +407,7 @@ export const PhotoCaptureInput = ({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept=".jpg,.jpeg,.png,.webp,.gif,.bmp,image/jpeg,image/png,image/webp,image/gif,image/bmp"
                 style={{ display: 'none' }}
                 onChange={handleFileChange}
               />
@@ -548,9 +560,9 @@ export const PhotoCaptureInput = ({
         </div>
       </div>
 
-      {error && (
+      {(fileError || error) && (
         <div style={{ color: '#ef4444', fontSize: '0.75rem', marginTop: '0.5rem' }}>
-          {error}
+          {fileError || error}
         </div>
       )}
     </div>

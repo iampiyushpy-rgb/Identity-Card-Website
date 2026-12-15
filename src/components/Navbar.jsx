@@ -1,20 +1,27 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { ThemeSelector } from './ThemeSelector';
-import { LogOut, Menu, IdCard } from 'lucide-react';
+import { Menu, IdCard } from 'lucide-react';
 
 export const Navbar = ({ onToggleMenu, isMenuOpen = false }) => {
-  const { user, role, logout } = useAuth();
+  const { user, role, siteLogo } = useAuth();
 
   let roleBadgeLabel = "Operator";
   if (role === 'admin') roleBadgeLabel = "Super Admin";
   else if (role === 'school') roleBadgeLabel = "School Admin";
   else if (role === 'teacher') roleBadgeLabel = "Teacher";
 
+  const finalRoleLabel = (user?.display_role || '').trim() || roleBadgeLabel;
+  const displayName = user?.first_name
+    ? `${user.first_name} ${user.last_name || ''}`.trim()
+    : user?.username || 'User';
+
+  const showSchoolBrand = (role === 'school' || role === 'teacher') && (user?.school_logo || user?.school_name);
+
   return (
     <header className="navbar-header">
-      {/* Left: Mobile Menu Toggle & Brand for Mobile View */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+      {/* Left: Mobile Menu Toggle & School / App Brand */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
         <button
           type="button"
           className="navbar-menu-btn"
@@ -26,60 +33,113 @@ export const Navbar = ({ onToggleMenu, isMenuOpen = false }) => {
           <Menu size={20} />
         </button>
 
-        {/* Mobile-only brand badge */}
-        <div className="navbar-brand-mobile">
-          <div
-            style={{
-              width: '28px',
-              height: '28px',
-              borderRadius: '8px',
-              background: 'linear-gradient(135deg, var(--primary), var(--accent-secondary, #06b6d4))',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#fff',
-              flexShrink: 0,
-            }}
-          >
-            <IdCard size={16} />
+        {showSchoolBrand ? (
+          <div className="navbar-school-brand">
+            {user?.school_logo ? (
+              <div className="navbar-school-logo-frame">
+                <img
+                  src={user.school_logo}
+                  alt={user.school_name || 'School Logo'}
+                  className="navbar-school-logo-img"
+                />
+              </div>
+            ) : (
+              <div
+                style={{
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '8px',
+                  background: siteLogo
+                    ? '#ffffff'
+                    : 'linear-gradient(135deg, var(--primary), var(--accent-secondary, #06b6d4))',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#fff',
+                  flexShrink: 0,
+                  overflow: 'hidden',
+                  padding: siteLogo ? '2px' : 0,
+                }}
+              >
+                {siteLogo ? (
+                  <img src={siteLogo} alt="Website Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                ) : (
+                  <IdCard size={16} />
+                )}
+              </div>
+            )}
+            {user?.school_name && (
+              <span className="navbar-school-name" title={user.school_name}>
+                {user.school_name}
+              </span>
+            )}
           </div>
-          <span>Tech<span style={{ color: 'var(--accent-secondary, #06b6d4)' }}>Ravisha</span></span>
-        </div>
+        ) : siteLogo ? (
+          <div className="navbar-school-brand">
+            <div className="navbar-school-logo-frame">
+              <img
+                src={siteLogo}
+                alt="TechRavisha Logo"
+                className="navbar-school-logo-img"
+              />
+            </div>
+            <span className="navbar-school-name">
+              Tech<span style={{ color: 'var(--accent-secondary, #06b6d4)' }}>Ravisha</span>
+            </span>
+          </div>
+        ) : (
+          <div className="navbar-brand-mobile">
+            <div
+              style={{
+                width: '28px',
+                height: '28px',
+                borderRadius: '8px',
+                background: 'linear-gradient(135deg, var(--primary), var(--accent-secondary, #06b6d4))',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#fff',
+                flexShrink: 0,
+              }}
+            >
+              <IdCard size={16} />
+            </div>
+            <span>Tech<span style={{ color: 'var(--accent-secondary, #06b6d4)' }}>Ravisha</span></span>
+          </div>
+        )}
       </div>
 
-      {/* Right: Theme Selector, User Profile & Logout */}
+      {/* Right: Theme Selector & User Profile */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
         <ThemeSelector />
 
         {/* User Identity Chip */}
         <div className="navbar-identity-badge">
           <div className="navbar-avatar-wrap">
-            <div className="navbar-avatar-letter">
-              {user?.username?.charAt(0).toUpperCase() || 'U'}
-            </div>
+            {user?.avatar ? (
+              <div className="navbar-avatar-letter" style={{ padding: 0, overflow: 'hidden', background: 'transparent' }}>
+                <img
+                  src={user.avatar}
+                  alt={displayName}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
+                />
+              </div>
+            ) : (
+              <div className="navbar-avatar-letter">
+                {displayName.charAt(0).toUpperCase() || 'U'}
+              </div>
+            )}
             <span className="navbar-avatar-pulse" />
           </div>
           <div className="navbar-user-details">
             <div className="navbar-user-name">
-              {user?.first_name ? `${user.first_name} ${user.last_name || ''}` : user?.username}
+              {displayName}
             </div>
             <div className="navbar-user-role-row">
-              <span className="navbar-role-pill">{roleBadgeLabel}</span>
+              <span className="navbar-role-pill">{finalRoleLabel}</span>
             </div>
           </div>
         </div>
-
-        {/* Sign Out Button */}
-        <button
-          onClick={logout}
-          className="btn btn-secondary btn-sm"
-          title="Sign Out"
-          style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.4rem 0.75rem' }}
-          aria-label="Logout"
-        >
-          <LogOut size={15} />
-          <span className="logout-btn-text" style={{ fontSize: '0.8rem' }}>Logout</span>
-        </button>
       </div>
     </header>
   );

@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Edit2,
+  Trash2,
   LayoutGrid,
   List,
   Search,
@@ -19,6 +20,9 @@ import {
   ShieldCheck,
   Eye,
   EyeOff,
+  Copy,
+  Check,
+  RotateCcw,
 } from 'lucide-react';
 
 export const TeacherProfiles = () => {
@@ -26,12 +30,14 @@ export const TeacherProfiles = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState('card'); // 'card' or 'table'
+  const [pageError, setPageError] = useState('');
 
   // Add Teacher Modal
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [formData, setFormData] = useState({
     first_name: '',
     last_name: '',
+    email: '',
     designation: 'Faculty Teacher',
     qualification: '',
     phone: '',
@@ -45,16 +51,21 @@ export const TeacherProfiles = () => {
   const [editFormData, setEditFormData] = useState({
     first_name: '',
     last_name: '',
+    email: '',
     designation: '',
     qualification: '',
     phone: '',
+    is_active: true,
   });
   const [editFormError, setEditFormError] = useState('');
   const [updating, setUpdating] = useState(false);
 
   // Credentials (Username & Password) Modal
   const [resetTeacher, setResetTeacher] = useState(null);
-  const [credForm, setCredForm] = useState({ username: '', new_password: '' });
+  const [credForm, setCredForm] = useState({ username: '', new_password: '', confirm_password: '' });
+  const [showCurrentPassword, setShowCurrentPassword] = useState(true);
+  const [copiedPwd, setCopiedPwd] = useState(false);
+  const [isResetExpanded, setIsResetExpanded] = useState(false);
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [resetError, setResetError] = useState('');
   const [resetSubmitting, setResetSubmitting] = useState(false);
@@ -91,6 +102,7 @@ export const TeacherProfiles = () => {
       setFormData({
         first_name: '',
         last_name: '',
+        email: '',
         designation: 'Faculty Teacher',
         qualification: '',
         phone: '',
@@ -101,12 +113,14 @@ export const TeacherProfiles = () => {
       const errData = err.response?.data || {};
       const msg =
         errData.first_name?.[0] ||
+        errData.email?.[0] ||
         errData.password?.[0] ||
         errData.phone?.[0] ||
         errData.detail ||
         errData.error ||
+        (typeof errData === 'object' ? Object.values(errData).flat().join(' ') : '') ||
         'Error creating teacher profile.';
-      setFormError(msg);
+      setFormError(String(msg));
     } finally {
       setSubmitting(false);
     }
@@ -117,9 +131,11 @@ export const TeacherProfiles = () => {
     setEditFormData({
       first_name: teacher.first_name || '',
       last_name: teacher.last_name || '',
+      email: teacher.email || '',
       designation: teacher.designation || 'Faculty Teacher',
       qualification: teacher.qualification || '',
       phone: teacher.phone || '',
+      is_active: teacher.is_active !== false,
     });
     setEditFormError('');
   };
@@ -137,13 +153,29 @@ export const TeacherProfiles = () => {
       const errData = err.response?.data || {};
       const msg =
         errData.first_name?.[0] ||
+        errData.email?.[0] ||
         errData.phone?.[0] ||
         errData.detail ||
         errData.error ||
+        (typeof errData === 'object' ? Object.values(errData).flat().join(' ') : '') ||
         'Error updating teacher profile.';
-      setEditFormError(msg);
+      setEditFormError(String(msg));
     } finally {
       setUpdating(false);
+    }
+  };
+
+  const handleDeleteTeacher = async (teacher) => {
+    const fullName = `${teacher.first_name || ''} ${teacher.last_name || ''}`.trim() || teacher.username;
+    if (!window.confirm(`Delete faculty profile "${fullName}" and revoke their login account?`)) {
+      return;
+    }
+    setPageError('');
+    try {
+      await schoolApi.deleteTeacher(teacher.id);
+      setTeachers((prev) => prev.filter((t) => t.id !== teacher.id));
+    } catch (err) {
+      setPageError(err.response?.data?.detail || 'Failed to delete teacher profile.');
     }
   };
 
@@ -151,12 +183,28 @@ export const TeacherProfiles = () => {
     setResetTeacher(teacher);
     setCredForm({
       username: teacher.username || '',
-      new_password: teacher.raw_password || '',
+      new_password: '',
+      confirm_password: '',
     });
+    setShowCurrentPassword(true);
+    setCopiedPwd(false);
+    setIsResetExpanded(false);
     setShowResetPassword(false);
     setResetError('');
     setResetMessage('');
     setUpdatedUsername('');
+  };
+
+  const handleCopyCurrentPassword = async () => {
+    const pwd = resetTeacher?.current_password || '';
+    if (!pwd) return;
+    try {
+      await navigator.clipboard.writeText(pwd);
+      setCopiedPwd(true);
+      setTimeout(() => setCopiedPwd(false), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
   };
 
   const handleResetPassword = async (e) => {
@@ -164,7 +212,8 @@ export const TeacherProfiles = () => {
     if (!resetTeacher) return;
 
     const trimmedUsername = credForm.username.trim();
-    const trimmedPassword = credForm.new_password.trim();
+    const trimmedPassword = isResetExpanded ? credForm.new_password.trim() : '';
+    const trimmedConfirm = isResetExpanded ? credForm.confirm_password.trim() : '';
 
     if (!trimmedUsername) {
       setResetError('Username is required.');
@@ -178,10 +227,14 @@ export const TeacherProfiles = () => {
       setResetError('Password must be at least 6 characters.');
       return;
     }
+    if (trimmedPassword && trimmedConfirm !== trimmedPassword) {
+      setResetError('New password and confirm password do not match.');
+      return;
+    }
 
     const usernameChanged = trimmedUsername !== (resetTeacher.username || '');
     if (!usernameChanged && !trimmedPassword) {
-      setResetError('Enter a new username or password to update.');
+      setResetError(isResetExpanded ? 'Enter a new password (minimum 6 characters) or update username.' : 'Update the username or click Reset Password to change password.');
       return;
     }
 
@@ -193,6 +246,10 @@ export const TeacherProfiles = () => {
         payload.new_password = trimmedPassword;
       }
       const res = await schoolApi.resetTeacherPassword(resetTeacher.id, payload);
+      const nextCurrentPwd = res.data.current_password ?? resetTeacher.current_password ?? '';
+      setResetTeacher((prev) =>
+        prev ? { ...prev, username: res.data.username || trimmedUsername, current_password: nextCurrentPwd } : prev
+      );
       setUpdatedUsername(res.data.username || trimmedUsername);
       setResetMessage(res.data.message || 'Login credentials updated successfully.');
       fetchTeachers();
@@ -269,6 +326,14 @@ export const TeacherProfiles = () => {
       ),
     },
     {
+      header: 'Status',
+      render: (row) => (
+        <span className={`badge ${row.is_active === false ? 'badge-inactive' : 'badge-active'}`}>
+          {row.is_active === false ? 'Inactive' : 'Active'}
+        </span>
+      ),
+    },
+    {
       header: 'Actions',
       render: (row) => (
         <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
@@ -286,6 +351,13 @@ export const TeacherProfiles = () => {
           >
             <KeyRound size={14} /> Password
           </button>
+          <button
+            className="btn btn-danger btn-sm"
+            onClick={() => handleDeleteTeacher(row)}
+            title="Delete Teacher Profile"
+          >
+            <Trash2 size={14} />
+          </button>
         </div>
       ),
     },
@@ -298,7 +370,7 @@ export const TeacherProfiles = () => {
           <h1 className="page-title">
             <UserCheck size={28} color="#4f46e5" /> Faculty & Teacher Profiles
           </h1>
-          <p className="page-subtitle">Manage faculty staff members, teacher login credentials, and assigned classes</p>
+          
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
           {/* View Toggle */}
@@ -326,6 +398,24 @@ export const TeacherProfiles = () => {
           </button>
         </div>
       </div>
+
+      {pageError && (
+        <div
+          className="badge-inactive"
+          style={{
+            padding: '0.75rem 1rem',
+            borderRadius: 'var(--radius-md)',
+            marginBottom: '1rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            fontSize: '0.875rem',
+          }}
+        >
+          <AlertCircle size={16} />
+          <span>{pageError}</span>
+        </div>
+      )}
 
       {/* Filter / Search Bar */}
       <div className="glass-card filter-bar" style={{ padding: '1rem', marginBottom: '1.5rem' }}>
@@ -404,9 +494,20 @@ export const TeacherProfiles = () => {
                         </div>
                       </div>
                     </div>
-                    <span className="badge badge-role" style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                      <span className="pulse-dot active" style={{ width: '5px', height: '5px', background: '#06b6d4', boxShadow: '0 0 6px #06b6d4' }} />
-                      <span>Faculty</span>
+                    <span
+                      className={`badge ${teacher.is_active === false ? 'badge-inactive' : 'badge-role'}`}
+                      style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+                    >
+                      <span
+                        className={`pulse-dot ${teacher.is_active === false ? '' : 'active'}`}
+                        style={{
+                          width: '5px',
+                          height: '5px',
+                          background: teacher.is_active === false ? '#f43f5e' : '#06b6d4',
+                          boxShadow: teacher.is_active === false ? 'none' : '0 0 6px #06b6d4',
+                        }}
+                      />
+                      <span>{teacher.is_active === false ? 'Inactive' : 'Faculty'}</span>
                     </span>
                   </div>
 
@@ -456,6 +557,13 @@ export const TeacherProfiles = () => {
                   >
                     <KeyRound size={13} /> Password
                   </button>
+                  <button
+                    className="btn btn-danger btn-sm"
+                    onClick={() => handleDeleteTeacher(teacher)}
+                    title="Delete Teacher Profile"
+                  >
+                    <Trash2 size={13} />
+                  </button>
                 </div>
               </div>
             ))}
@@ -466,9 +574,6 @@ export const TeacherProfiles = () => {
           columns={columns}
           data={filteredTeachers}
           loading={loading}
-          searchQuery={search}
-          onSearchChange={setSearch}
-          searchPlaceholder="Search by teacher name, username, or phone..."
           emptyMessage="No teachers added yet."
         />
       )}
@@ -530,6 +635,16 @@ export const TeacherProfiles = () => {
                   onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
                 />
               </div>
+              <div className="form-group form-grid-full">
+                <label className="form-label">Email Address</label>
+                <input
+                  type="email"
+                  className="form-control"
+                  placeholder="e.g. sarah@school.edu"
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                />
+              </div>
             </div>
           </div>
 
@@ -537,7 +652,7 @@ export const TeacherProfiles = () => {
             <div className="form-card-header">
               <div className="form-card-header-left">
                 <Briefcase size={16} />
-                <h4 className="form-card-title">Role & Credentials</h4>
+                <h4 className="form-card-title">Role &amp; Credentials</h4>
               </div>
             </div>
             <div className="form-grid-2">
@@ -649,6 +764,28 @@ export const TeacherProfiles = () => {
                   value={editFormData.last_name}
                   onChange={(e) => setEditFormData({ ...editFormData, last_name: e.target.value })}
                 />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Email Address</label>
+                <input
+                  type="email"
+                  className="form-control"
+                  value={editFormData.email}
+                  onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Account Status</label>
+                <select
+                  className="form-control"
+                  value={editFormData.is_active ? 'true' : 'false'}
+                  onChange={(e) =>
+                    setEditFormData({ ...editFormData, is_active: e.target.value === 'true' })
+                  }
+                >
+                  <option value="true">Active (Can Log In)</option>
+                  <option value="false">Inactive (Blocked)</option>
+                </select>
               </div>
             </div>
           </div>
@@ -771,46 +908,162 @@ export const TeacherProfiles = () => {
               </div>
             </div>
 
-            <div className="form-group">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+            {/* Current Password Box */}
+            <div
+              className="form-group"
+              style={{
+                padding: '0.85rem 0.95rem',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-card-subtle)',
+                border: '1px solid var(--border-color)',
+                marginBottom: '0.85rem',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem', gap: '0.5rem' }}>
                 <label className="form-label" style={{ margin: 0 }}>
-                  Set Password
+                  Current Password
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setShowResetPassword((prev) => !prev)}
-                  style={{
-                    fontSize: '0.75rem',
-                    color: '#818cf8',
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.25rem',
-                  }}
-                >
-                  {showResetPassword ? <EyeOff size={13} /> : <Eye size={13} />}
-                  <span>{showResetPassword ? 'Hide' : 'Show'}</span>
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  {resetTeacher?.current_password && (
+                    <button
+                      type="button"
+                      onClick={handleCopyCurrentPassword}
+                      style={{
+                        fontSize: '0.74rem',
+                        color: copiedPwd ? '#10b981' : 'var(--text-secondary)',
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.25rem',
+                      }}
+                      title="Copy current password"
+                    >
+                      {copiedPwd ? <Check size={13} /> : <Copy size={13} />}
+                      <span>{copiedPwd ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword((prev) => !prev)}
+                    style={{
+                      fontSize: '0.74rem',
+                      color: '#818cf8',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.25rem',
+                    }}
+                  >
+                    {showCurrentPassword ? <EyeOff size={13} /> : <Eye size={13} />}
+                    <span>{showCurrentPassword ? 'Hide' : 'Show'}</span>
+                  </button>
+                </div>
               </div>
               <input
-                type={showResetPassword ? 'text' : 'password'}
+                type={showCurrentPassword ? 'text' : 'password'}
                 className="form-control"
-                placeholder={resetTeacher?.raw_password ? 'Enter password' : 'Leave blank to keep current password'}
-                value={credForm.new_password}
-                onChange={(e) => {
-                  setCredForm({ ...credForm, new_password: e.target.value });
-                  if (resetError) setResetError('');
+                readOnly
+                value={resetTeacher?.current_password || ''}
+                placeholder="Not saved for this account yet"
+                style={{
+                  fontFamily: 'monospace',
+                  fontWeight: 600,
+                  letterSpacing: showCurrentPassword ? '0.02em' : '0.12em',
                 }}
-                autoComplete="new-password"
               />
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                {resetTeacher?.raw_password
-                  ? 'Current password is pre-filled. Edit to change (min 6 characters).'
-                  : 'Leave blank to keep existing password, or enter at least 6 characters.'}
-              </div>
+              {!resetTeacher?.current_password && (
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.3rem' }}>
+                  Use Reset Password below to set &amp; display the current password here.
+                </div>
+              )}
             </div>
+
+            {/* Reset Password Option & Form */}
+            <div style={{ marginBottom: '0.75rem' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${isResetExpanded ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  setIsResetExpanded((prev) => !prev);
+                  setResetError('');
+                }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+              >
+                <RotateCcw size={14} />
+                <span>{isResetExpanded ? 'Cancel Password Reset' : 'Reset Password'}</span>
+              </button>
+            </div>
+
+            {isResetExpanded && (
+              <div
+                style={{
+                  padding: '0.85rem 0.95rem',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--bg-glass)',
+                  border: '1px solid var(--border-color)',
+                  marginBottom: '1rem',
+                }}
+              >
+                <div className="form-group">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                    <label className="form-label" style={{ margin: 0 }}>
+                      New Password *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowResetPassword((prev) => !prev)}
+                      style={{
+                        fontSize: '0.75rem',
+                        color: '#818cf8',
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.25rem',
+                      }}
+                    >
+                      {showResetPassword ? <EyeOff size={13} /> : <Eye size={13} />}
+                      <span>{showResetPassword ? 'Hide' : 'Show'}</span>
+                    </button>
+                  </div>
+                  <input
+                    type={showResetPassword ? 'text' : 'password'}
+                    className="form-control"
+                    placeholder="Minimum 6 characters"
+                    value={credForm.new_password}
+                    onChange={(e) => {
+                      setCredForm({ ...credForm, new_password: e.target.value });
+                      if (resetError) setResetError('');
+                    }}
+                    autoComplete="new-password"
+                    minLength={6}
+                    required
+                  />
+                </div>
+
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Confirm New Password *</label>
+                  <input
+                    type={showResetPassword ? 'text' : 'password'}
+                    className="form-control"
+                    placeholder="Repeat new password"
+                    value={credForm.confirm_password}
+                    onChange={(e) => {
+                      setCredForm({ ...credForm, confirm_password: e.target.value });
+                      if (resetError) setResetError('');
+                    }}
+                    autoComplete="new-password"
+                    minLength={6}
+                    required
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="modal-footer" style={{ background: 'transparent' }}>
               <button type="button" className="btn btn-secondary" onClick={() => setResetTeacher(null)}>

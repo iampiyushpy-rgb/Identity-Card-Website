@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import axiosInstance from '../api/axiosInstance';
+import axiosInstance, { invalidateApiCache } from '../api/axiosInstance';
 
 const AuthContext = createContext(null);
 
@@ -7,11 +7,31 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [role, setRole] = useState(null);
   const [token, setToken] = useState(null);
+  const [siteLogo, setSiteLogo] = useState(() => localStorage.getItem('site_logo') || '');
   const [loading, setLoading] = useState(true);
+
+  const updateSiteLogo = (url) => {
+    const clean = url || '';
+    setSiteLogo(clean);
+    if (clean) {
+      localStorage.setItem('site_logo', clean);
+    } else {
+      localStorage.removeItem('site_logo');
+    }
+  };
 
   useEffect(() => {
     const savedToken = localStorage.getItem('access_token');
     const savedUser = localStorage.getItem('user_info');
+
+    axiosInstance
+      .get('/auth/branding/')
+      .then((res) => {
+        if (res?.data && 'site_logo' in res.data) {
+          updateSiteLogo(res.data.site_logo || '');
+        }
+      })
+      .catch(() => {});
 
     if (savedToken && savedUser) {
       try {
@@ -19,6 +39,25 @@ export const AuthProvider = ({ children }) => {
         setUser(parsedUser);
         setRole(parsedUser.role);
         setToken(savedToken);
+        if (parsedUser.site_logo !== undefined) {
+          updateSiteLogo(parsedUser.site_logo || '');
+        }
+
+        // Silently sync latest profile/school/site branding on session restore
+        axiosInstance
+          .get('/auth/me/')
+          .then((res) => {
+            if (res?.data && res.data.id) {
+              const merged = { ...parsedUser, ...res.data };
+              localStorage.setItem('user_info', JSON.stringify(merged));
+              setUser(merged);
+              if (merged.role) setRole(merged.role);
+              if (res.data.site_logo !== undefined) {
+                updateSiteLogo(res.data.site_logo || '');
+              }
+            }
+          })
+          .catch(() => {});
       } catch (e) {
         console.error('Failed to parse cached user:', e);
         localStorage.clear();
@@ -32,6 +71,7 @@ export const AuthProvider = ({ children }) => {
       const response = await axiosInstance.post('/auth/login/', { username, password });
       const { access, refresh, user: userData } = response.data;
 
+      invalidateApiCache();
       localStorage.setItem('access_token', access);
       localStorage.setItem('refresh_token', refresh);
       localStorage.setItem('user_info', JSON.stringify(userData));
@@ -39,6 +79,9 @@ export const AuthProvider = ({ children }) => {
       setUser(userData);
       setRole(userData.role);
       setToken(access);
+      if (userData?.site_logo !== undefined) {
+        updateSiteLogo(userData.site_logo || '');
+      }
 
       return { success: true, user: userData };
     } catch (error) {
@@ -65,6 +108,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
+    invalidateApiCache();
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('user_info');
@@ -78,6 +122,9 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('user_info', JSON.stringify(updated));
     setUser(updated);
     if (newUserData.role) setRole(newUserData.role);
+    if (newUserData.site_logo !== undefined) {
+      updateSiteLogo(newUserData.site_logo || '');
+    }
   };
 
   return (
@@ -86,11 +133,13 @@ export const AuthProvider = ({ children }) => {
         user,
         role,
         token,
+        siteLogo,
         isAuthenticated: !!token,
         loading,
         login,
         logout,
         updateUser,
+        updateSiteLogo,
       }}
     >
       {children}

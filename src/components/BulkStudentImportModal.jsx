@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
-import * as XLSX from 'xlsx';
 import { adminApi } from '../api/adminApi';
+import { useAuth } from '../context/AuthContext';
 import {
   FileSpreadsheet,
   UploadCloud,
@@ -17,6 +17,186 @@ import {
   Eye,
 } from 'lucide-react';
 
+const formatLocalIsoDate = (dt) => {
+  if (!(dt instanceof Date) || Number.isNaN(dt.getTime())) return '';
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const normalizeHeaderKey = (col) =>
+  String(col || '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/['’._\-/:()]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+const STANDARD_HEADERS = {
+  'name': 'full_name',
+  'student': 'full_name',
+  'student name': 'full_name',
+  'students name': 'full_name',
+  'student s name': 'full_name',
+  'candidate name': 'full_name',
+  'pupil name': 'full_name',
+  'full name': 'full_name',
+  'fullname': 'full_name',
+  'first name': 'first_name',
+  'firstname': 'first_name',
+  'last name': 'last_name',
+  'lastname': 'last_name',
+  'class': 'class_name',
+  'class name': 'class_name',
+  'class section': 'class_name',
+  'cls': 'class_name',
+  'grade': 'class_name',
+  'standard': 'class_name',
+  'std': 'class_name',
+  'section': 'section_name',
+  'section name': 'section_name',
+  'sec': 'section_name',
+  'roll': 'roll_number',
+  'roll no': 'roll_number',
+  'roll number': 'roll_number',
+  'rollno': 'roll_number',
+  'r no': 'roll_number',
+  'admission no': 'admission_number',
+  'admission number': 'admission_number',
+  'adm no': 'admission_number',
+  'admno': 'admission_number',
+  'reg no': 'admission_number',
+  'registration no': 'admission_number',
+  'student id': 'admission_number',
+  'gender': 'gender',
+  'sex': 'gender',
+  'dob': 'dob',
+  'd o b': 'dob',
+  'date of birth': 'dob',
+  'date of birth dob': 'dob',
+  'birth date': 'dob',
+  'birthdate': 'dob',
+  'blood group': 'blood_group',
+  'blood': 'blood_group',
+  'b g': 'blood_group',
+  'b group': 'blood_group',
+  'father name': 'father_name',
+  'father s name': 'father_name',
+  'fathers name': 'father_name',
+  'father': 'father_name',
+  'f name': 'father_name',
+  'fname': 'father_name',
+  'guardian name': 'father_name',
+  'guardian': 'father_name',
+  'mother name': 'mother_name',
+  'mother s name': 'mother_name',
+  'mothers name': 'mother_name',
+  'mother': 'mother_name',
+  'm name': 'mother_name',
+  'mname': 'mother_name',
+  'emergency phone': 'emergency_contact',
+  'emergency contact': 'emergency_contact',
+  'emergency': 'emergency_contact',
+  'phone': 'emergency_contact',
+  'mobile': 'emergency_contact',
+  'contact': 'emergency_contact',
+  'mobile no': 'emergency_contact',
+  'mobile number': 'emergency_contact',
+  'mobileno': 'emergency_contact',
+  'phone no': 'emergency_contact',
+  'phone number': 'emergency_contact',
+  'phoneno': 'emergency_contact',
+  'mob no': 'emergency_contact',
+  'mob number': 'emergency_contact',
+  'mobno': 'emergency_contact',
+  'mob': 'emergency_contact',
+  'tel': 'emergency_contact',
+  'contact no': 'emergency_contact',
+  'contact number': 'emergency_contact',
+  'phone mobile': 'emergency_contact',
+  'mobile phone': 'emergency_contact',
+  'whatsapp': 'emergency_contact',
+  'whatsapp no': 'emergency_contact',
+  'photo': 'photo',
+  'student photo': 'photo',
+  'photo url': 'photo',
+  'photo no': 'photo_number',
+  'photo number': 'photo_number',
+  'photono': 'photo_number',
+  'photo id': 'photo_number',
+  'image no': 'photo_number',
+  'img no': 'photo_number',
+  'pic no': 'photo_number',
+  'address': 'address',
+  'addr': 'address',
+  'residential address': 'address',
+  'permanent address': 'address',
+  'present address': 'address',
+  'home address': 'address',
+  'full address': 'address',
+  'village': 'address',
+  'vill': 'address',
+};
+
+const extractSheetRecords = (XLSX, worksheet) => {
+  const grid = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+  if (!Array.isArray(grid) || grid.length === 0) {
+    return { rows: [], matchedHeaders: 0 };
+  }
+
+  let headerRowIdx = -1;
+  let bestScore = 0;
+  const scanLimit = Math.min(grid.length, 10);
+
+  for (let r = 0; r < scanLimit; r++) {
+    const row = Array.isArray(grid[r]) ? grid[r] : [];
+    const score = row.reduce((acc, cell) => {
+      const key = normalizeHeaderKey(cell);
+      return key && STANDARD_HEADERS[key] ? acc + 1 : acc;
+    }, 0);
+    if (score > bestScore) {
+      bestScore = score;
+      headerRowIdx = r;
+    }
+  }
+
+  if (headerRowIdx === -1) {
+    headerRowIdx = grid.findIndex(
+      (row) => Array.isArray(row) && row.some((cell) => String(cell ?? '').trim() !== '')
+    );
+  }
+  if (headerRowIdx === -1) {
+    return { rows: [], matchedHeaders: 0 };
+  }
+
+  const rawHeaders = (grid[headerRowIdx] || []).map((h, colIdx) => {
+    const cleaned = String(h ?? '')
+      .replace(/[\r\n]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return cleaned || `__EMPTY_${colIdx}`;
+  });
+
+  const rows = [];
+  for (let r = headerRowIdx + 1; r < grid.length; r++) {
+    const cells = Array.isArray(grid[r]) ? grid[r] : [];
+    const hasValue = cells.some((val) => {
+      if (val instanceof Date) return !Number.isNaN(val.getTime());
+      return String(val ?? '').trim() !== '';
+    });
+    if (!hasValue) continue;
+
+    const obj = {};
+    rawHeaders.forEach((header, colIdx) => {
+      obj[header] = colIdx < cells.length ? cells[colIdx] : '';
+    });
+    rows.push(obj);
+  }
+
+  return { rows, matchedHeaders: bestScore };
+};
+
 export const BulkStudentImportModal = ({
   isOpen,
   onClose,
@@ -24,6 +204,7 @@ export const BulkStudentImportModal = ({
   onImportComplete,
   onNavigateToStudents,
 }) => {
+  const { role } = useAuth();
   const [file, setFile] = useState(null);
   const [fileName, setFileName] = useState('');
   const [parsedStudents, setParsedStudents] = useState([]);
@@ -38,7 +219,8 @@ export const BulkStudentImportModal = ({
   if (!isOpen) return null;
 
   // Generate and download a sample excel template
-  const handleDownloadTemplate = () => {
+  const handleDownloadTemplate = async () => {
+    const XLSX = await import('xlsx');
     const sampleRows = [
       {
         'Student Name': 'Aarav Sharma',
@@ -121,13 +303,20 @@ export const BulkStudentImportModal = ({
     setFile(uploadedFile);
 
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
-        const data = e.target.result;
-        const workbook = XLSX.read(data, { type: 'binary', cellDates: true });
-        const firstSheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[firstSheetName];
-        const rawJson = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+        const XLSX = await import('xlsx');
+        const data = new Uint8Array(e.target.result);
+        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+
+        const sheetPayloads = workbook.SheetNames.map((name) => ({
+          name,
+          ...extractSheetRecords(XLSX, workbook.Sheets[name]),
+        })).filter((s) => s.rows.length > 0);
+
+        const recognizedSheets = sheetPayloads.filter((s) => s.matchedHeaders > 0);
+        const sheetsToImport = recognizedSheets.length > 0 ? recognizedSheets : sheetPayloads.slice(0, 1);
+        const rawJson = sheetsToImport.flatMap((s) => s.rows);
 
         if (!rawJson || rawJson.length === 0) {
           setImportError('No records found in the selected sheet.');
@@ -135,124 +324,31 @@ export const BulkStudentImportModal = ({
           return;
         }
 
-        // Standard column mappings
-        const standardHeaders = {
-          'name': 'full_name',
-          'student name': 'full_name',
-          'student_name': 'full_name',
-          'full name': 'full_name',
-          'fullname': 'full_name',
-          'first name': 'first_name',
-          'first_name': 'first_name',
-          'firstname': 'first_name',
-          'last name': 'last_name',
-          'last_name': 'last_name',
-          'lastname': 'last_name',
-          'class': 'class_name',
-          'class name': 'class_name',
-          'class_name': 'class_name',
-          'grade': 'class_name',
-          'standard': 'class_name',
-          'std': 'class_name',
-          'section': 'section_name',
-          'section name': 'section_name',
-          'section_name': 'section_name',
-          'sec': 'section_name',
-          'roll': 'roll_number',
-          'roll no': 'roll_number',
-          'roll no.': 'roll_number',
-          'roll number': 'roll_number',
-          'roll_number': 'roll_number',
-          'roll_no': 'roll_number',
-          'admission no': 'admission_number',
-          'admission no.': 'admission_number',
-          'admission number': 'admission_number',
-          'admission_number': 'admission_number',
-          'admission_no': 'admission_number',
-          'adm no': 'admission_number',
-          'adm_no': 'admission_number',
-          'gender': 'gender',
-          'sex': 'gender',
-          'dob': 'dob',
-          'd.o.b': 'dob',
-          'd.o.b.': 'dob',
-          'd-o-b': 'dob',
-          'date of birth': 'dob',
-          'date_of_birth': 'dob',
-          'birth date': 'dob',
-          'birthdate': 'dob',
-          'blood group': 'blood_group',
-          'blood_group': 'blood_group',
-          'blood': 'blood_group',
-          'b.g': 'blood_group',
-          'father name': 'father_name',
-          'father_name': 'father_name',
-          "father's name": 'father_name',
-          'father': 'father_name',
-          'f name': 'father_name',
-          'f.name': 'father_name',
-          'f_name': 'father_name',
-          'fname': 'father_name',
-          'mother name': 'mother_name',
-          'mother_name': 'mother_name',
-          "mother's name": 'mother_name',
-          'mother': 'mother_name',
-          'm name': 'mother_name',
-          'm.name': 'mother_name',
-          'm_name': 'mother_name',
-          'mname': 'mother_name',
-          'emergency phone': 'emergency_contact',
-          'emergency contact': 'emergency_contact',
-          'emergency_contact': 'emergency_contact',
-          'emergency': 'emergency_contact',
-          'phone': 'emergency_contact',
-          'mobile': 'emergency_contact',
-          'contact': 'emergency_contact',
-          'mobile no': 'emergency_contact',
-          'mobile no.': 'emergency_contact',
-          'phone no': 'emergency_contact',
-          'phone no.': 'emergency_contact',
-          'mob no': 'emergency_contact',
-          'mob. no': 'emergency_contact',
-          'mob no.': 'emergency_contact',
-          'mob': 'emergency_contact',
-          'contact no': 'emergency_contact',
-          'contact no.': 'emergency_contact',
-          'photo': 'photo',
-          'student photo': 'photo',
-          'photo url': 'photo',
-          'photo no': 'photo_number',
-          'photo no.': 'photo_number',
-          'photo number': 'photo_number',
-          'photo_no': 'photo_number',
-          'photo_number': 'photo_number',
-          'address': 'address',
-          'residential address': 'address',
-        };
-
         const students = rawJson.map((row) => {
           const item = { extra_fields: {} };
 
           Object.keys(row).forEach((colKey) => {
-            const rawCol = String(colKey).trim();
-            const lowerCol = rawCol.toLowerCase();
-            const mappedStandardKey = standardHeaders[lowerCol];
+            const rawCol = String(colKey).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+            if (!rawCol || rawCol.startsWith('__EMPTY_')) {
+              return;
+            }
+            const mappedStandardKey = STANDARD_HEADERS[normalizeHeaderKey(rawCol)];
             const rawVal = row[colKey];
 
             if (mappedStandardKey) {
               if (mappedStandardKey === 'dob' && rawVal instanceof Date) {
-                item[mappedStandardKey] = rawVal.toISOString().split('T')[0];
+                item[mappedStandardKey] = formatLocalIsoDate(rawVal);
               } else if (mappedStandardKey === 'photo') {
-                const photoText = String(rawVal).trim();
+                const photoText = String(rawVal ?? '').trim();
                 if (photoText && !/^(https?:\/\/|data:|\/media\/)/i.test(photoText)) {
                   if (!item.photo_number) item.photo_number = photoText;
                 } else {
                   item.photo = photoText;
                 }
               } else {
-                item[mappedStandardKey] = String(rawVal).trim();
+                item[mappedStandardKey] = String(rawVal ?? '').trim();
               }
-            } else if (rawCol !== '') {
+            } else {
               // Extra custom column (e.g. Bus Route, House, Transport, Category, etc.)
               if (rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== '') {
                 item.extra_fields[rawCol] = String(rawVal).trim();
@@ -288,7 +384,7 @@ export const BulkStudentImportModal = ({
         setParsedStudents([]);
       }
     };
-    reader.readAsBinaryString(uploadedFile);
+    reader.readAsArrayBuffer(uploadedFile);
   };
 
   const handleDragOver = (e) => {
@@ -330,10 +426,11 @@ export const BulkStudentImportModal = ({
     setImporting(true);
     setImportError('');
     try {
-      const res = await adminApi.bulkImportStudents({
-        school_id: school.id,
+      const payload = {
+        ...(school?.id ? { school_id: school.id } : {}),
         students: parsedStudents,
-      });
+      };
+      const res = await adminApi.bulkImportStudents(payload);
       setImportResult(res.data);
       if (onImportComplete) {
         await onImportComplete();
@@ -534,6 +631,32 @@ export const BulkStudentImportModal = ({
                   </div>
                 </div>
               </div>
+
+              {/* Warnings for duplicate explicit admission numbers */}
+              {Array.isArray(importResult.warnings) && importResult.warnings.length > 0 && (
+                <div
+                  style={{
+                    background: 'rgba(245, 158, 11, 0.12)',
+                    border: '1px solid rgba(245, 158, 11, 0.35)',
+                    color: '#d97706',
+                    borderRadius: '10px',
+                    padding: '0.75rem 1rem',
+                    marginBottom: '1.5rem',
+                    textAlign: 'left',
+                    fontSize: '0.83rem',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <AlertCircle size={17} style={{ flexShrink: 0, marginTop: '2px' }} />
+                  <div>
+                    {importResult.warnings.map((w, idx) => (
+                      <div key={idx}>{w}</div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Extra details chips */}
               {importResult.extra_fields_detected && importResult.extra_fields_detected.length > 0 && (
@@ -980,7 +1103,7 @@ export const BulkStudentImportModal = ({
             >
               {importing ? (
                 <>
-                  <RefreshCw size={16} className="animate-spin" />
+                  <RefreshCw size={16} className="spin-icon" />
                   <span>Importing Students...</span>
                 </>
               ) : (
