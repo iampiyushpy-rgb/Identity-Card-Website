@@ -267,9 +267,9 @@ export const SessionChange = () => {
       <div className="page-header">
         <div>
           <h1 className="page-title">
-            <RefreshCw size={28} color="#4f46e5" /> Academic Session Rollover & Promotion
+            <RefreshCw size={28} color="#4f46e5" /> Academic Session
           </h1>
-          <p className="page-subtitle">Batch promote or transfer students into a new academic year and updated class grades</p>
+
         </div>
       </div>
 
@@ -298,10 +298,10 @@ export const SessionChange = () => {
       )}
 
       {/* Two Column Layout for Active Session & Session List */}
-      <div className="details-grid" style={{ marginBottom: '2rem' }}>
+      <div className="details-grid" style={{ marginBottom: '1rem' }}>
         {/* Source Filter */}
         <div className="glass-card">
-          <h3 style={{ fontSize: '1.05rem', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '1rem' }}>
+          <h3 style={{ fontSize: '0.95rem', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '0.65rem' }}>
             1. Select Source Cohort
           </h3>
           <div className="form-grid-2">
@@ -341,8 +341,8 @@ export const SessionChange = () => {
 
         {/* Target Destination */}
         <div className="glass-card" style={{ border: '1px solid rgba(99, 102, 241, 0.3)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-            <h3 style={{ fontSize: '1.05rem', fontWeight: '700', color: '#818cf8', margin: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
+            <h3 style={{ fontSize: '0.95rem', fontWeight: '700', color: '#818cf8', margin: 0 }}>
               2. Choose Target Destination
             </h3>
             {!isCustomSessionOpen && (

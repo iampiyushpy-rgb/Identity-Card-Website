@@ -462,12 +462,12 @@ export const TeacherProfiles = () => {
                   }}
                 />
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.45rem', gap: '0.4rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
                       <div
                         style={{
-                          width: '46px',
-                          height: '52px',
+                          width: '36px',
+                          height: '38px',
                           borderRadius: '8px',
                           background: 'linear-gradient(135deg, rgba(6, 182, 212, 0.25), rgba(79, 70, 229, 0.2))',
                           color: '#06b6d4',
@@ -475,7 +475,7 @@ export const TeacherProfiles = () => {
                           alignItems: 'center',
                           justifyContent: 'center',
                           fontWeight: '800',
-                          fontSize: '1.2rem',
+                          fontSize: '0.95rem',
                           flexShrink: 0,
                           border: '1.5px solid rgba(6, 182, 212, 0.35)',
                           boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)',
@@ -484,11 +484,11 @@ export const TeacherProfiles = () => {
                         {teacher.first_name?.[0]?.toUpperCase() || 'T'}
                       </div>
                       <div style={{ minWidth: 0 }}>
-                        <h4 style={{ margin: 0, fontSize: '0.98rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
+                        <h4 style={{ margin: 0, fontSize: '0.9rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
                           {teacher.first_name} {teacher.last_name}
                         </h4>
-                        <div style={{ fontSize: '0.75rem', color: '#06b6d4', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                          <span style={{ fontFamily: 'monospace', fontSize: '0.72rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 6px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
+                        <div style={{ fontSize: '0.7rem', color: '#06b6d4', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                          <span style={{ fontFamily: 'monospace', fontSize: '0.68rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 5px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
                             @{teacher.username}
                           </span>
                         </div>
@@ -496,7 +496,7 @@ export const TeacherProfiles = () => {
                     </div>
                     <span
                       className={`badge ${teacher.is_active === false ? 'badge-inactive' : 'badge-role'}`}
-                      style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+                      style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '0.3rem' }}
                     >
                       <span
                         className={`pulse-dot ${teacher.is_active === false ? '' : 'active'}`}
@@ -511,33 +511,31 @@ export const TeacherProfiles = () => {
                     </span>
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.85rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                      <Briefcase size={13} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.52rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <Briefcase size={12} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
                       <span style={{ color: 'var(--text-primary)', fontWeight: '500' }}>{teacher.designation || 'Faculty Teacher'}</span>
                       {teacher.qualification && (
                         <span style={{ color: 'var(--text-muted)' }}>• {teacher.qualification}</span>
                       )}
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                      <Phone size={13} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <Phone size={12} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
                       <span>{teacher.phone || 'No phone recorded'}</span>
                     </div>
 
-                    <div style={{ marginTop: '0.2rem' }}>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: '0.25rem' }}>Assigned Sections:</div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
-                        {teacher.assigned_sections?.length > 0 ? (
-                          teacher.assigned_sections.map((s) => (
-                            <span key={s.id} style={{ fontSize: '0.7rem', background: 'var(--bg-card-subtle)', padding: '0.15rem 0.45rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
-                              {s.class_name} - {s.name}
-                            </span>
-                          ))
-                        ) : (
-                          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>None assigned</span>
-                        )}
-                      </div>
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.25rem', marginTop: '0.1rem' }}>
+                      <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Sections:</span>
+                      {teacher.assigned_sections?.length > 0 ? (
+                        teacher.assigned_sections.map((s) => (
+                          <span key={s.id} style={{ fontSize: '0.66rem', background: 'var(--bg-card-subtle)', padding: '0.1rem 0.4rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                            {s.class_name} - {s.name}
+                          </span>
+                        ))
+                      ) : (
+                        <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>None</span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -834,7 +832,7 @@ export const TeacherProfiles = () => {
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={updating}>
-              {updating ? 'Saving Changes...' : 'Save Changes'}
+              {updating ? 'Saving...' : 'Save'}
             </button>
           </div>
         </form>
@@ -1070,7 +1068,7 @@ export const TeacherProfiles = () => {
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary" disabled={resetSubmitting}>
-                {resetSubmitting ? 'Saving...' : 'Save Credentials'}
+                {resetSubmitting ? 'Saving...' : 'Save'}
               </button>
             </div>
           </form>

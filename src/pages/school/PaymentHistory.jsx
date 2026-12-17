@@ -97,9 +97,9 @@ export const SchoolPaymentHistory = () => {
       <div className="page-header">
         <div>
           <h1 className="page-title">
-            <CreditCard size={28} color="#4f46e5" /> Invoices & Payment Receipts
+            <CreditCard size={28} color="#4f46e5" />Payment Receipts
           </h1>
-          <p className="page-subtitle">View official payment transaction receipts and ID card order history</p>
+          
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
           {/* View Toggle */}

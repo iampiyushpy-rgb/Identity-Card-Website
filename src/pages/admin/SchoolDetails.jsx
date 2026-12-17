@@ -394,10 +394,12 @@ export const SchoolDetails = () => {
   if (loading && !school) {
     return (
       <div>
-        <div style={{ marginBottom: '1.5rem' }}>
-          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/admin/schools')}>
-            <ArrowLeft size={16} /> Back to Schools Directory
-          </button>
+        <div className="sticky-page-navbar">
+          <div className="sticky-nav-back-row" style={{ marginBottom: 0 }}>
+            <button className="btn btn-secondary btn-sm" onClick={() => navigate('/admin/schools')}>
+              <ArrowLeft size={16} /> Back to Schools Directory
+            </button>
+          </div>
         </div>
         <div className="glass-card" style={{ padding: '1.75rem', opacity: 0.72 }}>
           <div style={{ width: '240px', height: '24px', borderRadius: '8px', background: 'var(--bg-card-subtle)', marginBottom: '0.75rem' }} />
@@ -413,13 +415,14 @@ export const SchoolDetails = () => {
 
   return (
     <div>
-      <div style={{ marginBottom: '1.5rem' }}>
-        <button className="btn btn-secondary btn-sm" onClick={() => navigate('/admin/schools')}>
-          <ArrowLeft size={16} /> Back to Schools Directory
-        </button>
-      </div>
+      <div className="sticky-page-navbar">
+        <div className="sticky-nav-back-row">
+          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/admin/schools')}>
+            <ArrowLeft size={16} /> Back to Schools Directory
+          </button>
+        </div>
 
-      <div className="page-header">
+        <div className="page-header">
         <div>
           <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
             {school.logo ? (
@@ -447,6 +450,7 @@ export const SchoolDetails = () => {
             Principal: <strong style={{ color: 'var(--accent-secondary, #00BFA6)' }}>{school.principal_name || 'Not assigned'}</strong> • Status: {school.status?.toUpperCase()}
           </p>
         </div>
+      </div>
       </div>
 
       {/* Stats Summary */}
@@ -498,21 +502,21 @@ export const SchoolDetails = () => {
       <div className="details-grid">
         {/* Contact & Location */}
         <div className="glass-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: '700', color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <MapPin size={20} color="var(--primary, #6C5CE7)" /> Contact & Address
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.8rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <MapPin size={18} color="var(--primary, #6C5CE7)" /> Contact & Address
             </h3>
             <button
               className="btn btn-secondary btn-sm"
               onClick={openContactModal}
-              style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.3rem 0.65rem', fontSize: '0.8rem' }}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.28rem 0.6rem', fontSize: '0.76rem' }}
               title="Edit Contact & Pricing Details"
             >
               <Edit size={13} /> Edit
             </button>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', fontSize: '0.9rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.62rem', fontSize: '0.84rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
               <Mail size={18} color="var(--text-secondary)" style={{ flexShrink: 0 }} />
               <div>
@@ -572,14 +576,14 @@ export const SchoolDetails = () => {
 
         {/* Assigned Admin Credentials */}
         <div className="glass-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: '700', color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <User size={20} color="#818cf8" /> School Administrator Account
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.8rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <User size={18} color="#818cf8" /> School Administrator Account
             </h3>
             <button
               className="btn btn-secondary btn-sm"
               onClick={openAdminModal}
-              style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.3rem 0.65rem', fontSize: '0.8rem' }}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.28rem 0.6rem', fontSize: '0.76rem' }}
               title="Edit Admin Account"
             >
               <Edit size={13} /> {school.admin_user ? 'Edit' : 'Setup'}
@@ -587,7 +591,7 @@ export const SchoolDetails = () => {
           </div>
 
           {school.admin_user ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', fontSize: '0.9rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.58rem', fontSize: '0.84rem' }}>
               <div>
                 <span style={{ color: 'var(--text-muted)' }}>Username: </span>
                 <strong style={{ color: '#818cf8', wordBreak: 'break-word' }}>{school.admin_user.username}</strong>
@@ -875,7 +879,7 @@ export const SchoolDetails = () => {
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={contactSubmitting}>
-              {contactSubmitting ? 'Saving...' : 'Save Details'}
+              {contactSubmitting ? 'Saving...' : 'Save'}
             </button>
           </div>
         </form>
@@ -987,7 +991,7 @@ export const SchoolDetails = () => {
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={adminSubmitting}>
-              {adminSubmitting ? 'Saving...' : 'Save Account'}
+              {adminSubmitting ? 'Saving...' : 'Save'}
             </button>
           </div>
         </form>
@@ -1099,7 +1103,7 @@ export const SchoolDetails = () => {
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={pricingSubmitting}>
-              {pricingSubmitting ? 'Saving...' : 'Save Card Prices'}
+              {pricingSubmitting ? 'Saving...' : 'Save'}
             </button>
           </div>
         </form>

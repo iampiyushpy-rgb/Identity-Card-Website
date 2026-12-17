@@ -8,6 +8,7 @@ import { TemplateCardRenderer } from '../../components/TemplateCardRenderer';
 import {
   STUDENT_FIELD_OPTIONS,
   TEACHER_FIELD_OPTIONS,
+  ID_CARD_FONT_OPTIONS,
   detectSvgTemplateFields,
 } from '../../utils/svgTemplateParser';
 import {
@@ -32,6 +33,59 @@ const EMPTY_SIDE_MAPPING = {
   aspectRatio: 0.6538,
   photoBox: null,
   fields: [],
+};
+
+const CR80_LONG_SIDE_PT = 243;
+
+const pctToPt = (pct, totalPt, decimals = 1) => {
+  const raw = ((Number(pct) || 0) / 100) * totalPt;
+  const factor = 10 ** decimals;
+  return Math.round(raw * factor) / factor;
+};
+
+const ptToPct = (pt, totalPt) => Number((((Number(pt) || 0) / totalPt) * 100).toFixed(3));
+
+const FontPtInput = ({ value, onCommit, style }) => {
+  const [draft, setDraft] = useState(String(value));
+  const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    if (!editing) {
+      setDraft(String(value));
+    }
+  }, [value, editing]);
+
+  return (
+    <input
+      type="number"
+      min="3"
+      max="24"
+      step="0.5"
+      value={editing ? draft : value}
+      onFocus={() => {
+        setEditing(true);
+        setDraft(String(value));
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        const parsed = parseFloat(raw);
+        if (!Number.isNaN(parsed) && parsed >= 3 && parsed <= 24) {
+          onCommit(parsed);
+        }
+      }}
+      onBlur={() => {
+        setEditing(false);
+        const parsed = parseFloat(draft);
+        if (!Number.isNaN(parsed) && parsed >= 3 && parsed <= 24) {
+          onCommit(parsed);
+        } else {
+          setDraft(String(value));
+        }
+      }}
+      style={style}
+    />
+  );
 };
 
 const QUICK_INK_COLORS = ['#ffffff', '#111827', '#1e3a8a', '#991b1b', '#047857'];
@@ -85,6 +139,8 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
   const backInputRef = useRef(null);
   const sampleFolderInputRef = useRef(null);
   const sampleFilesInputRef = useRef(null);
+  const previewStageRef = useRef(null);
+  const [previewStageWidth, setPreviewStageWidth] = useState(0);
   const blobUrlsRef = useRef({ front: null, back: null });
 
   const revokeSideBlobUrl = (side) => {
@@ -551,16 +607,27 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
     }));
   };
 
+  const handleUpdateFieldForSide = (side, fieldId, patch) => {
+    setFieldMappings((prev) => {
+      const sideMap = prev[side] || EMPTY_SIDE_MAPPING;
+      return {
+        ...prev,
+        [side]: {
+          ...sideMap,
+          fields: (sideMap.fields || []).map((f) => (f.id === fieldId ? { ...f, ...patch } : f)),
+        },
+      };
+    });
+  };
+
   const handleUpdateField = (fieldId, patch) => {
-    updateCurrentSide((sideMap) => ({
-      ...sideMap,
-      fields: sideMap.fields.map((f) => (f.id === fieldId ? { ...f, ...patch } : f)),
-    }));
+    handleUpdateFieldForSide(activeSide, fieldId, patch);
   };
 
   const handleUpdateAllFieldsStyle = (patch) => {
     updateCurrentSide((sideMap) => ({
       ...sideMap,
+      ...(patch.fontFamily !== undefined ? { fontFamily: patch.fontFamily } : {}),
       fields: sideMap.fields.map((f) => ({ ...f, ...patch })),
     }));
   };
@@ -585,6 +652,7 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
         yPct: Math.min(86, 52 + (idx % 6) * 6),
         maxWidthPct: 64,
         fontSizePct: 2.9,
+        fontFamily: sideMap.fontFamily || sideMap.fields[0]?.fontFamily || '',
         color: '#111827',
         fontWeight: 700,
         align: 'left',
@@ -617,11 +685,21 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
     });
   };
 
+  const handleUpdatePhotoBoxForSide = (side, patch) => {
+    setFieldMappings((prev) => {
+      const sideMap = prev[side] || EMPTY_SIDE_MAPPING;
+      return {
+        ...prev,
+        [side]: {
+          ...sideMap,
+          photoBox: sideMap.photoBox ? { ...sideMap.photoBox, ...patch } : null,
+        },
+      };
+    });
+  };
+
   const handleUpdatePhotoBox = (patch) => {
-    updateCurrentSide((sideMap) => ({
-      ...sideMap,
-      photoBox: sideMap.photoBox ? { ...sideMap.photoBox, ...patch } : null,
-    }));
+    handleUpdatePhotoBoxForSide(activeSide, patch);
   };
 
   const handleSaveTemplate = async () => {
@@ -707,10 +785,48 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
 
   const currentMap = fieldMappings[activeSide] || EMPTY_SIDE_MAPPING;
   const currentFields = currentMap.fields || [];
-  const selectedField = currentFields.find((f) => f.id === selectedItemId) || currentFields[0] || null;
+  const currentAspectRatio = Number(currentMap.aspectRatio) || 0.6538;
+  const cardHeightPt =
+    currentAspectRatio > 1
+      ? Math.round(CR80_LONG_SIDE_PT / currentAspectRatio)
+      : CR80_LONG_SIDE_PT;
+  const cardWidthPt =
+    currentAspectRatio > 1
+      ? CR80_LONG_SIDE_PT
+      : Math.round(CR80_LONG_SIDE_PT * currentAspectRatio);
+  const selectedField =
+    selectedItemId === 'photoBox'
+      ? null
+      : currentFields.find((f) => f.id === selectedItemId) || currentFields[0] || null;
+  const currentCardFont = currentMap.fontFamily || selectedField?.fontFamily || ID_CARD_FONT_OPTIONS[0].value;
   const hasCurrentTemplate = Boolean(
     sidePreviewUrls[activeSide] || sideSvgContents[activeSide]
   );
+
+  useEffect(() => {
+    const el = previewStageRef.current;
+    if (!el) return undefined;
+    const updateWidth = () => {
+      const nextWidth = el.clientWidth || el.getBoundingClientRect().width || 0;
+      setPreviewStageWidth(nextWidth);
+    };
+    updateWidth();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateWidth);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', updateWidth);
+    return () => window.removeEventListener('resize', updateWidth);
+  }, [hasCurrentTemplate, activeSide, loading]);
+
+  const responsivePreviewWidth =
+    previewStageWidth > 0
+      ? Math.max(
+          200,
+          Math.min(currentAspectRatio >= 1 ? 540 : 410, Math.floor(previewStageWidth - 8))
+        )
+      : 340;
 
   const handleGoBack = () => {
     if (isTeacherMode) {
@@ -760,40 +876,36 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-      {/* Header */}
-      <div className="page-header" style={{ marginBottom: 0 }}>
-        <div>
+    <div className="template-studio-shell">
+      {/* Compact Sticky Header */}
+      <div className="page-header template-studio-header" style={{ marginBottom: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', minWidth: 0 }}>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={handleGoBack}
-            style={{ marginBottom: '0.6rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}
           >
-            <ArrowLeft size={15} /> {isTeacherMode ? 'Back to Teachers' : 'Back to Students'}
+            <ArrowLeft size={14} /> {isTeacherMode ? 'Back to Teachers' : 'Back to Students'}
           </button>
-          <h1 className="page-title" style={{ marginBottom: '0.2rem' }}>
+          <h1 className="page-title" style={{ margin: 0 }}>
             {school?.name
               ? `${school.name} — ${isTeacherMode ? 'Teacher ID Card Template' : 'Student ID Card Template'}`
               : isTeacherMode
               ? 'Teacher ID Card Template'
               : 'School ID Card Template'}
           </h1>
-          <p className="page-subtitle" style={{ margin: 0 }}>
-            Upload an SVG, PNG, JPG, or WEBP ID card design. Printed fields and photo box are automatically detected and filled with{' '}
-            {isTeacherMode ? 'teacher' : 'student'} details.
-          </p>
         </div>
 
         <button
           type="button"
-          className="btn btn-primary"
+          className="btn btn-primary btn-sm"
           onClick={handleSaveTemplate}
           disabled={saving || detecting}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', alignSelf: 'flex-start' }}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}
         >
-          {saving ? <RefreshCw size={16} className="spin-icon" /> : <Save size={16} />}
-          <span>{saving ? 'Saving Template...' : 'Save & Apply Template'}</span>
+          {saving ? <RefreshCw size={15} className="spin-icon" /> : <Save size={15} />}
+          <span>{saving ? 'Saving...' : 'Save & Apply Template'}</span>
         </button>
       </div>
 
@@ -803,58 +915,31 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
             display: 'flex',
             alignItems: 'center',
             gap: '0.6rem',
-            padding: '0.8rem 1rem',
+            padding: '0.65rem 0.9rem',
             borderRadius: '10px',
             background: 'rgba(244, 63, 94, 0.12)',
             border: '1px solid rgba(244, 63, 94, 0.3)',
             color: '#e11d48',
-            fontSize: '0.85rem',
+            fontSize: '0.82rem',
             fontWeight: 600,
           }}
         >
-          <AlertCircle size={18} style={{ flexShrink: 0 }} />
+          <AlertCircle size={16} style={{ flexShrink: 0 }} />
           <span>{errorMsg}</span>
         </div>
       )}
 
-      {statusMsg && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.6rem',
-            padding: '0.8rem 1rem',
-            borderRadius: '10px',
-            background: 'rgba(16, 185, 129, 0.12)',
-            border: '1px solid rgba(16, 185, 129, 0.3)',
-            color: '#059669',
-            fontSize: '0.85rem',
-            fontWeight: 600,
-          }}
-        >
-          <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
-          <span>{statusMsg}</span>
-        </div>
-      )}
-
-      {/* Main Split Grid */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))',
-          gap: '1.25rem',
-          alignItems: 'start',
-        }}
-      >
-        {/* Left: Upload & Auto-Detected Field Controls */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      {/* Responsive Desktop-Fit Studio Grid */}
+      <div className="template-studio-grid">
+        {/* Column 1: Upload & Sample Templates */}
+        <div className="template-col-upload">
           {/* Upload Cards */}
-          <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                <Upload size={18} style={{ color: 'var(--primary)' }} /> Upload School Template
+          <div className="glass-card template-studio-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.35rem' }}>
+              <h3 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <Upload size={16} style={{ color: 'var(--primary)' }} /> Upload School Template
               </h3>
-              <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+              <span style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)' }}>
                 SVG, PNG, JPG, WEBP
               </span>
             </div>
@@ -874,8 +959,8 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
               style={{ display: 'none' }}
             />
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '0.75rem' }}>
-              {/* Front Side Upload Box (Click to activate Front Side for samples & preview) */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: '0.55rem' }}>
+              {/* Front Side Upload Box */}
               <div
                 role="button"
                 tabIndex={0}
@@ -892,26 +977,26 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                 }}
                 style={{
                   border: `1.5px ${activeSide === 'front' ? 'solid var(--primary)' : 'dashed var(--border-color)'}`,
-                  borderRadius: '12px',
-                  padding: '0.9rem',
+                  borderRadius: '10px',
+                  padding: '0.6rem 0.65rem',
                   background: activeSide === 'front' ? 'rgba(var(--primary-rgb, 108, 92, 231), 0.08)' : 'var(--bg-glass)',
                   boxShadow: activeSide === 'front' ? '0 0 0 2px rgba(var(--primary-rgb, 108, 92, 231), 0.16)' : 'none',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '0.55rem',
+                  gap: '0.45rem',
                   cursor: 'pointer',
                   transition: 'all 0.18s ease',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>Front Side</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.25rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', minWidth: 0 }}>
+                    <span style={{ fontWeight: 700, fontSize: '0.8rem', color: 'var(--text-primary)' }}>Front Side</span>
                     {activeSide === 'front' && (
                       <span
                         style={{
-                          fontSize: '0.62rem',
+                          fontSize: '0.58rem',
                           fontWeight: 700,
-                          padding: '1px 6px',
+                          padding: '1px 5px',
                           borderRadius: '999px',
                           background: 'var(--primary, #6C5CE7)',
                           color: '#ffffff',
@@ -928,7 +1013,7 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                         e.stopPropagation();
                         handleClearSide('front');
                       }}
-                      style={{ fontSize: '0.72rem', fontWeight: 600, color: '#e11d48', cursor: 'pointer' }}
+                      style={{ fontSize: '0.68rem', fontWeight: 600, color: '#e11d48', cursor: 'pointer' }}
                     >
                       Remove
                     </button>
@@ -942,20 +1027,14 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                     e.stopPropagation();
                     frontInputRef.current?.click();
                   }}
-                  style={{ width: '100%', justifyContent: 'center', gap: '0.4rem' }}
+                  style={{ width: '100%', justifyContent: 'center', gap: '0.3rem', fontSize: '0.73rem', padding: '0.32rem 0.5rem' }}
                 >
-                  <Upload size={14} />
-                  <span>{sidePreviewUrls.front || sideSvgContents.front ? 'Replace Front Template' : 'Upload Front Template'}</span>
+                  <Upload size={13} />
+                  <span>{sidePreviewUrls.front || sideSvgContents.front ? 'Replace Front' : 'Upload Front'}</span>
                 </button>
-                {detectedSummary.front && (
-                  <div style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 600, display: 'flex', alignItems: 'flex-start', gap: '0.3rem' }}>
-                    <Sparkles size={13} style={{ flexShrink: 0, marginTop: '2px' }} />
-                    <span>{detectedSummary.front}</span>
-                  </div>
-                )}
               </div>
 
-              {/* Back Side Upload Box (Click to activate Back Side for samples & preview) */}
+              {/* Back Side Upload Box */}
               <div
                 role="button"
                 tabIndex={0}
@@ -972,26 +1051,26 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                 }}
                 style={{
                   border: `1.5px ${activeSide === 'back' ? 'solid var(--primary)' : 'dashed var(--border-color)'}`,
-                  borderRadius: '12px',
-                  padding: '0.9rem',
+                  borderRadius: '10px',
+                  padding: '0.6rem 0.65rem',
                   background: activeSide === 'back' ? 'rgba(var(--primary-rgb, 108, 92, 231), 0.08)' : 'var(--bg-glass)',
                   boxShadow: activeSide === 'back' ? '0 0 0 2px rgba(var(--primary-rgb, 108, 92, 231), 0.16)' : 'none',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '0.55rem',
+                  gap: '0.45rem',
                   cursor: 'pointer',
                   transition: 'all 0.18s ease',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>Back Side (Optional)</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.25rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', minWidth: 0 }}>
+                    <span style={{ fontWeight: 700, fontSize: '0.8rem', color: 'var(--text-primary)' }}>Back Side</span>
                     {activeSide === 'back' && (
                       <span
                         style={{
-                          fontSize: '0.62rem',
+                          fontSize: '0.58rem',
                           fontWeight: 700,
-                          padding: '1px 6px',
+                          padding: '1px 5px',
                           borderRadius: '999px',
                           background: 'var(--primary, #6C5CE7)',
                           color: '#ffffff',
@@ -1008,7 +1087,7 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                         e.stopPropagation();
                         handleClearSide('back');
                       }}
-                      style={{ fontSize: '0.72rem', fontWeight: 600, color: '#e11d48', cursor: 'pointer' }}
+                      style={{ fontSize: '0.68rem', fontWeight: 600, color: '#e11d48', cursor: 'pointer' }}
                     >
                       Remove
                     </button>
@@ -1022,45 +1101,35 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                     e.stopPropagation();
                     backInputRef.current?.click();
                   }}
-                  style={{ width: '100%', justifyContent: 'center', gap: '0.4rem' }}
+                  style={{ width: '100%', justifyContent: 'center', gap: '0.3rem', fontSize: '0.73rem', padding: '0.32rem 0.5rem' }}
                 >
-                  <Upload size={14} />
-                  <span>{sidePreviewUrls.back || sideSvgContents.back ? 'Replace Back Template' : 'Upload Back Template'}</span>
+                  <Upload size={13} />
+                  <span>{sidePreviewUrls.back || sideSvgContents.back ? 'Replace Back' : 'Upload Back'}</span>
                 </button>
-                {detectedSummary.back && (
-                  <div style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 600, display: 'flex', alignItems: 'flex-start', gap: '0.3rem' }}>
-                    <Sparkles size={13} style={{ flexShrink: 0, marginTop: '2px' }} />
-                    <span>{detectedSummary.back}</span>
-                  </div>
-                )}
               </div>
             </div>
 
             {detecting && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', fontWeight: 600, color: 'var(--primary)' }}>
-                <ScanSearch size={16} className="spin-icon" />
-                <span>Scanning template labels & photo box automatically...</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.76rem', fontWeight: 600, color: 'var(--primary)' }}>
+                <ScanSearch size={14} className="spin-icon" />
+                <span>Scanning template fields...</span>
               </div>
             )}
           </div>
 
-          {/* Sample Templates Library (Folder / Multi-file Upload & One-Click Select) */}
-          <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+          {/* Sample Templates Library */}
+          <div className="glass-card template-studio-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                  <Layers size={17} style={{ color: 'var(--primary)' }} /> Sample Templates ({sampleTemplates.length})
+                <h3 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <Layers size={15} style={{ color: 'var(--primary)' }} /> Sample Templates ({sampleTemplates.length})
                 </h3>
-                <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-                  Selecting for:{' '}
-                  <strong style={{ color: 'var(--primary, #6C5CE7)' }}>
-                    {activeSide === 'front' ? 'Front Side' : 'Back Side'}
-                  </strong>{' '}
-                  (click Front Side or Back Side box above to switch)
+                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: '0.1rem' }}>
+                  For: <strong style={{ color: 'var(--primary, #6C5CE7)' }}>{activeSide === 'front' ? 'Front Side' : 'Back Side'}</strong>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
                 <input
                   ref={sampleFolderInputRef}
                   type="file"
@@ -1084,21 +1153,21 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                   className="btn btn-secondary btn-sm btn-accent-primary"
                   disabled={uploadingSamples}
                   onClick={() => sampleFolderInputRef.current?.click()}
-                  style={{ gap: '0.35rem' }}
-                  title="Select an entire folder of ID card sample images"
+                  style={{ gap: '0.3rem', fontSize: '0.72rem', padding: '0.28rem 0.55rem' }}
+                  title="Select a folder of ID card sample images"
                 >
-                  <FolderUp size={14} />
-                  <span>{uploadingSamples ? `Uploading ${sampleUploadProgress.current}/${sampleUploadProgress.total}` : 'Upload Folder'}</span>
+                  <FolderUp size={13} />
+                  <span>{uploadingSamples ? `${sampleUploadProgress.current}/${sampleUploadProgress.total}` : 'Folder'}</span>
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
                   disabled={uploadingSamples}
                   onClick={() => sampleFilesInputRef.current?.click()}
-                  style={{ gap: '0.3rem' }}
-                  title="Select one or more sample card files"
+                  style={{ gap: '0.25rem', fontSize: '0.72rem', padding: '0.28rem 0.55rem' }}
+                  title="Select sample card files"
                 >
-                  <Plus size={14} />
+                  <Plus size={13} />
                   <span>Files</span>
                 </button>
               </div>
@@ -1108,25 +1177,25 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
               <div
                 style={{
                   border: '1.5px dashed var(--border-color)',
-                  borderRadius: '12px',
-                  padding: '1.15rem 1rem',
+                  borderRadius: '10px',
+                  padding: '0.85rem 0.75rem',
                   textAlign: 'center',
-                  fontSize: '0.78rem',
+                  fontSize: '0.74rem',
                   color: 'var(--text-muted)',
                   background: 'var(--bg-glass)',
                 }}
               >
-                No saved sample templates yet. Use <strong>Upload Folder</strong> or <strong>Files</strong> to save your ID card designs permanently here.
+                Use <strong>Folder</strong> or <strong>Files</strong> to save sample ID card designs here.
               </div>
             ) : (
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))',
-                  gap: '0.65rem',
-                  maxHeight: '260px',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(86px, 1fr))',
+                  gap: '0.5rem',
+                  maxHeight: '215px',
                   overflowY: 'auto',
-                  paddingRight: '0.2rem',
+                  paddingRight: '0.15rem',
                 }}
               >
                 {sampleTemplates.map((sample) => {
@@ -1148,8 +1217,8 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                       title={`Click to select sample: ${sample.name}`}
                       style={{
                         position: 'relative',
-                        borderRadius: '12px',
-                        padding: '0.4rem',
+                        borderRadius: '10px',
+                        padding: '0.32rem',
                         cursor: 'pointer',
                         background: isSelected ? 'rgba(var(--primary-rgb, 108, 92, 231), 0.14)' : 'var(--bg-glass)',
                         border: `1.5px solid ${isSelected ? 'var(--primary, #6C5CE7)' : 'var(--border-color)'}`,
@@ -1157,7 +1226,7 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                         transition: 'all 0.18s ease',
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: '0.35rem',
+                        gap: '0.25rem',
                       }}
                     >
                       <button
@@ -1167,11 +1236,11 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                         aria-label={`Delete sample ${sample.name}`}
                         style={{
                           position: 'absolute',
-                          top: '6px',
-                          right: '6px',
+                          top: '4px',
+                          right: '4px',
                           zIndex: 3,
-                          width: '22px',
-                          height: '22px',
+                          width: '19px',
+                          height: '19px',
                           borderRadius: '50%',
                           background: 'rgba(15, 23, 42, 0.72)',
                           color: '#fda4af',
@@ -1181,22 +1250,22 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                           border: '1px solid rgba(255,255,255,0.18)',
                         }}
                       >
-                        <Trash2 size={11} />
+                        <Trash2 size={10} />
                       </button>
 
                       {(isFrontSelected || isBackSelected) && (
                         <span
                           style={{
                             position: 'absolute',
-                            top: '6px',
-                            left: '6px',
+                            top: '4px',
+                            left: '4px',
                             zIndex: 3,
-                            height: '20px',
-                            padding: '0 6px',
+                            height: '17px',
+                            padding: '0 5px',
                             borderRadius: '999px',
                             background: isSelected ? 'var(--primary, #6C5CE7)' : 'var(--accent-secondary, #00BFA6)',
                             color: '#ffffff',
-                            fontSize: '0.62rem',
+                            fontSize: '0.58rem',
                             fontWeight: 800,
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -1204,7 +1273,7 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                             boxShadow: '0 2px 6px rgba(0,0,0,0.28)',
                           }}
                         >
-                          <Check size={10} />
+                          <Check size={9} />
                           {isFrontSelected && isBackSelected ? 'F+B' : isFrontSelected ? 'Front' : 'Back'}
                         </span>
                       )}
@@ -1212,8 +1281,8 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                       <div
                         style={{
                           width: '100%',
-                          height: '96px',
-                          borderRadius: '8px',
+                          height: '72px',
+                          borderRadius: '7px',
                           overflow: 'hidden',
                           background: 'var(--bg-secondary)',
                           display: 'flex',
@@ -1234,19 +1303,19 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                             dangerouslySetInnerHTML={{ __html: sample.front_svg_content }}
                           />
                         ) : (
-                          <ImageIcon size={20} style={{ color: 'var(--text-muted)' }} />
+                          <ImageIcon size={18} style={{ color: 'var(--text-muted)' }} />
                         )}
                       </div>
 
                       <div
                         style={{
-                          fontSize: '0.72rem',
+                          fontSize: '0.67rem',
                           fontWeight: 700,
                           color: 'var(--text-primary)',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
-                          padding: '0 0.15rem',
+                          padding: '0 0.1rem',
                         }}
                       >
                         {sample.name}
@@ -1257,431 +1326,16 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
               </div>
             )}
           </div>
-
-          {/* Detected & Adjustable Fields Panel */}
-          <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-              <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 700 }}>
-                {activeSide === 'front' ? 'Front Side' : 'Back Side'} Fields ({currentFields.length})
-              </h3>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                onClick={handleTogglePhotoBox}
-                disabled={!hasCurrentTemplate}
-                style={{ fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-              >
-                <ImageIcon size={14} />
-                <span>{currentMap.photoBox ? 'Remove Photo Box' : 'Add Photo Box'}</span>
-              </button>
-            </div>
-
-            <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-              Drag any value or photo box directly on the preview card to fine-tune position.
-            </div>
-
-            {/* Add Student Field Row */}
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <select
-                value={newFieldKey}
-                onChange={(e) => setNewFieldKey(e.target.value)}
-                disabled={!hasCurrentTemplate}
-                style={{ flex: '1 1 170px', padding: '0.45rem 0.7rem', fontSize: '0.82rem' }}
-              >
-                {fieldOptions.map((opt) => (
-                  <option key={opt.key} value={opt.key}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={handleAddField}
-                disabled={!hasCurrentTemplate}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-              >
-                <Plus size={14} /> Add Field
-              </button>
-            </div>
-
-            {/* Field Pills with Inline Font Size & Color Controls */}
-            {currentFields.length > 0 && (
-              <>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: '0.5rem',
-                    padding: '0.5rem 0.65rem',
-                    borderRadius: '10px',
-                    background: 'var(--bg-glass)',
-                    border: '1px solid var(--border-color)',
-                  }}
-                >
-                  <span style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                    Apply to All Fields:
-                  </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>
-                      Value Color
-                      <input
-                        type="color"
-                        value={selectedField?.color?.startsWith('#') ? selectedField.color : '#111827'}
-                        onChange={(e) => handleUpdateAllFieldsStyle({ color: e.target.value })}
-                        title="Set value font color for all fields"
-                        style={{ width: '26px', height: '24px', padding: '1px', borderRadius: '6px', cursor: 'pointer' }}
-                      />
-                    </label>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>
-                      Field Color
-                      <input
-                        type="color"
-                        value={selectedField?.labelColor?.startsWith('#') ? selectedField.labelColor : '#111827'}
-                        onChange={(e) => handleUpdateAllFieldsStyle({ labelColor: e.target.value })}
-                        title="Set field label color for all fields"
-                        style={{ width: '26px', height: '24px', padding: '1px', borderRadius: '6px', cursor: 'pointer' }}
-                      />
-                    </label>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>
-                      Size
-                      <input
-                        type="number"
-                        min="1.5"
-                        max="8"
-                        step="0.1"
-                        value={selectedField?.fontSizePct || 2.8}
-                        onChange={(e) => {
-                          const v = parseFloat(e.target.value);
-                          if (!Number.isNaN(v) && v >= 1.2 && v <= 9) {
-                            handleUpdateAllFieldsStyle({ fontSizePct: Number(v.toFixed(1)) });
-                          }
-                        }}
-                        style={{ width: '58px', padding: '0.2rem 0.35rem', fontSize: '0.74rem' }}
-                      />
-                    </label>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', maxHeight: '260px', overflowY: 'auto' }}>
-                  {currentFields.map((field) => {
-                    const isSelected = (selectedField?.id || selectedItemId) === field.id;
-                    return (
-                      <div
-                        key={field.id}
-                        onClick={() => setSelectedItemId(field.id)}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '0.5rem',
-                          padding: '0.45rem 0.65rem',
-                          borderRadius: '8px',
-                          border: `1px solid ${isSelected ? 'var(--primary)' : 'var(--border-color)'}`,
-                          background: isSelected ? 'var(--primary-light)' : 'var(--bg-glass)',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                            {field.label}
-                          </div>
-                          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                            X: {field.xPct}% • Y: {field.yPct}% • Size: {field.fontSizePct || 2.8}%
-                          </div>
-                        </div>
-
-                        <div
-                          style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <input
-                            type="color"
-                            value={field.color?.startsWith('#') ? field.color : '#111827'}
-                            onChange={(e) => handleUpdateField(field.id, { color: e.target.value })}
-                            title={`Change ${field.label} font color`}
-                            style={{ width: '24px', height: '24px', padding: '1px', borderRadius: '6px', cursor: 'pointer' }}
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleUpdateField(field.id, {
-                                fontSizePct: Number(Math.max(1.5, (field.fontSizePct || 2.8) - 0.2).toFixed(1)),
-                              })
-                            }
-                            title="Decrease font size"
-                            style={{
-                              width: '22px',
-                              height: '22px',
-                              borderRadius: '6px',
-                              border: '1px solid var(--border-color)',
-                              color: 'var(--text-primary)',
-                              fontSize: '0.78rem',
-                              fontWeight: 700,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                            }}
-                          >
-                            -
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleUpdateField(field.id, {
-                                fontSizePct: Number(Math.min(8.0, (field.fontSizePct || 2.8) + 0.2).toFixed(1)),
-                              })
-                            }
-                            title="Increase font size"
-                            style={{
-                              width: '22px',
-                              height: '22px',
-                              borderRadius: '6px',
-                              border: '1px solid var(--border-color)',
-                              color: 'var(--text-primary)',
-                              fontSize: '0.78rem',
-                              fontWeight: 700,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                            }}
-                          >
-                            +
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteField(field.id)}
-                            title="Remove Field"
-                            style={{ color: '#e11d48', padding: '4px' }}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-
-            {/* Selected Field Manual Typography & Colors (Field Label + Value) */}
-            {selectedField && (
-              <div
-                style={{
-                  borderTop: '1px solid var(--border-color)',
-                  paddingTop: '0.8rem',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.75rem',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem' }}>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--primary, #6C5CE7)' }}>
-                    Editing: {selectedField.label}
-                  </span>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(selectedField.showLabel)}
-                      onChange={(e) => handleUpdateField(selectedField.id, { showLabel: e.target.checked })}
-                      style={{ width: '14px', height: '14px', padding: 0 }}
-                    />
-                    Show Field Label on Card
-                  </label>
-                </div>
-
-                {selectedField.showLabel && (
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>
-                      Field Label Text
-                    </label>
-                    <input
-                      type="text"
-                      value={selectedField.label || ''}
-                      onChange={(e) => handleUpdateField(selectedField.id, { label: e.target.value })}
-                      style={{ width: '100%', padding: '0.35rem 0.6rem', fontSize: '0.8rem' }}
-                    />
-                  </div>
-                )}
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '0.65rem' }}>
-                  {/* Value Font Color */}
-                  <div style={{ padding: '0.5rem', borderRadius: '8px', background: 'var(--bg-glass)', border: '1px solid var(--border-color)' }}>
-                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                      Value Color
-                    </label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                      <input
-                        type="color"
-                        value={selectedField.color?.startsWith('#') ? selectedField.color : '#111827'}
-                        onChange={(e) => handleUpdateField(selectedField.id, { color: e.target.value })}
-                        style={{ width: '34px', height: '26px', padding: '1px', borderRadius: '6px', cursor: 'pointer' }}
-                      />
-                      {QUICK_INK_COLORS.map((hex) => (
-                        <button
-                          key={`val-${hex}`}
-                          type="button"
-                          onClick={() => handleUpdateField(selectedField.id, { color: hex })}
-                          title={`Set value color ${hex}`}
-                          style={{
-                            width: '18px',
-                            height: '18px',
-                            borderRadius: '50%',
-                            background: hex,
-                            border:
-                              (selectedField.color || '#111827').toLowerCase() === hex
-                                ? '2px solid var(--primary, #6C5CE7)'
-                                : '1px solid #94a3b8',
-                          }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Field Label Color */}
-                  <div style={{ padding: '0.5rem', borderRadius: '8px', background: 'var(--bg-glass)', border: '1px solid var(--border-color)' }}>
-                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
-                      Field Label Color
-                    </label>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                      <input
-                        type="color"
-                        value={
-                          selectedField.labelColor?.startsWith('#')
-                            ? selectedField.labelColor
-                            : selectedField.color?.startsWith('#')
-                            ? selectedField.color
-                            : '#111827'
-                        }
-                        onChange={(e) =>
-                          handleUpdateField(selectedField.id, {
-                            labelColor: e.target.value,
-                            showLabel: true,
-                          })
-                        }
-                        style={{ width: '34px', height: '26px', padding: '1px', borderRadius: '6px', cursor: 'pointer' }}
-                      />
-                      {QUICK_INK_COLORS.map((hex) => (
-                        <button
-                          key={`lbl-${hex}`}
-                          type="button"
-                          onClick={() =>
-                            handleUpdateField(selectedField.id, {
-                              labelColor: hex,
-                              showLabel: true,
-                            })
-                          }
-                          title={`Set field label color ${hex}`}
-                          style={{
-                            width: '18px',
-                            height: '18px',
-                            borderRadius: '50%',
-                            background: hex,
-                            border:
-                              (selectedField.labelColor || selectedField.color || '#111827').toLowerCase() === hex
-                                ? '2px solid var(--primary, #6C5CE7)'
-                                : '1px solid #94a3b8',
-                          }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))',
-                    gap: '0.6rem',
-                    alignItems: 'end',
-                  }}
-                >
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
-                      <label style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>
-                        Font Size ({selectedField.fontSizePct || 2.8}%)
-                      </label>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                      <input
-                        type="range"
-                        min="1.5"
-                        max="8"
-                        step="0.1"
-                        value={selectedField.fontSizePct || 2.8}
-                        onChange={(e) => handleUpdateField(selectedField.id, { fontSizePct: Number(e.target.value) })}
-                        style={{ flex: 1, padding: 0 }}
-                      />
-                      <input
-                        type="number"
-                        min="1.5"
-                        max="8"
-                        step="0.1"
-                        value={selectedField.fontSizePct || 2.8}
-                        onChange={(e) => {
-                          const v = parseFloat(e.target.value);
-                          if (!Number.isNaN(v) && v >= 1.2 && v <= 9) {
-                            handleUpdateField(selectedField.id, { fontSizePct: Number(v.toFixed(1)) });
-                          }
-                        }}
-                        style={{ width: '54px', padding: '0.2rem 0.35rem', fontSize: '0.75rem' }}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '2px' }}>
-                      Max Width ({selectedField.maxWidthPct || 65}%)
-                    </label>
-                    <input
-                      type="range"
-                      min="12"
-                      max="90"
-                      step="1"
-                      value={selectedField.maxWidthPct || 65}
-                      onChange={(e) => handleUpdateField(selectedField.id, { maxWidthPct: Number(e.target.value) })}
-                      style={{ width: '100%', padding: 0 }}
-                    />
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                    {['left', 'center', 'right'].map((al) => (
-                      <button
-                        key={al}
-                        type="button"
-                        className={`btn btn-sm ${(selectedField.align || 'left') === al ? 'btn-primary' : 'btn-outline'}`}
-                        onClick={() => handleUpdateField(selectedField.id, { align: al })}
-                        style={{ padding: '0.25rem 0.45rem', minHeight: '28px', fontSize: '0.72rem', textTransform: 'capitalize' }}
-                      >
-                        {al[0].toUpperCase()}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${(selectedField.fontWeight || 700) >= 700 ? 'btn-primary' : 'btn-outline'}`}
-                      onClick={() =>
-                        handleUpdateField(selectedField.id, {
-                          fontWeight: (selectedField.fontWeight || 700) >= 700 ? 500 : 700,
-                        })
-                      }
-                      style={{ padding: '0.25rem 0.55rem', minHeight: '28px', fontSize: '0.72rem' }}
-                    >
-                      Bold
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
         </div>
 
-        {/* Right: Live Auto-Filled Preview Stage */}
-        <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'center' }}>
-          <div style={{ width: '100%', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem' }}>
-            <div style={{ display: 'inline-flex', gap: '0.35rem', background: 'var(--bg-glass)', padding: '3px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
+        {/* Column 2 (Middle): Wide Dual Front & Back Live Preview Stage */}
+        <div className="glass-card template-studio-card template-col-preview">
+          <div style={{ width: '100%', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+            <div style={{ display: 'inline-flex', gap: '0.2rem', background: 'var(--bg-glass)', padding: '2px', borderRadius: '9px', border: '1px solid var(--border-color)', flexShrink: 0 }}>
               <button
                 type="button"
                 className={`id-card-pill ${activeSide === 'front' ? 'active' : ''}`}
+                style={{ padding: '0.22rem 0.52rem', fontSize: '0.69rem' }}
                 onClick={() => {
                   setActiveSide('front');
                   setSelectedItemId(null);
@@ -1692,6 +1346,7 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
               <button
                 type="button"
                 className={`id-card-pill ${activeSide === 'back' ? 'active' : ''}`}
+                style={{ padding: '0.22rem 0.52rem', fontSize: '0.69rem' }}
                 onClick={() => {
                   setActiveSide('back');
                   setSelectedItemId(null);
@@ -1702,12 +1357,12 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
             </div>
 
             {students.length > 0 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flex: '1 1 200px', maxWidth: '280px' }}>
-                <UserCheck size={15} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flex: '1 1 160px', minWidth: 0 }}>
+                <UserCheck size={13} style={{ color: 'var(--primary)', flexShrink: 0 }} />
                 <select
                   value={previewStudentId}
                   onChange={(e) => setPreviewStudentId(e.target.value)}
-                  style={{ width: '100%', padding: '0.38rem 0.65rem', fontSize: '0.8rem' }}
+                  style={{ width: '100%', minWidth: 0, padding: '0.22rem 0.42rem', fontSize: '0.7rem' }}
                   title={`Preview filled template with a ${isTeacherMode ? 'teacher' : 'student'}`}
                 >
                   {students.map((st) => (
@@ -1724,13 +1379,17 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
             )}
           </div>
 
+          {/* Single Active Side Preview Card (Front Side OR Back Side) */}
           {hasCurrentTemplate ? (
-            <div style={{ padding: '0.75rem 0', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.65rem' }}>
+            <div
+              ref={previewStageRef}
+              style={{ width: '100%', padding: '0.35rem 0', display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}
+            >
               <TemplateCardRenderer
                 side={activeSide}
                 student={previewStudent}
                 school={school}
-                width={340}
+                width={responsivePreviewWidth}
                 className="id-card-preview template-editor-preview"
                 overrideMapping={currentMap}
                 overrideBackgroundUrl={sidePreviewUrls[activeSide]}
@@ -1741,38 +1400,516 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                 onUpdateField={handleUpdateField}
                 onUpdatePhotoBox={handleUpdatePhotoBox}
               />
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textAlign: 'center' }}>
-                Showing live preview filled with <strong>{previewStudent.full_name || previewStudent.first_name}</strong>
-              </div>
             </div>
           ) : (
             <div
               onClick={() => (activeSide === 'front' ? frontInputRef.current?.click() : backInputRef.current?.click())}
               style={{
                 width: '100%',
-                minHeight: '360px',
-                borderRadius: '14px',
-                border: '2px dashed var(--border-color)',
+                minHeight: '220px',
+                borderRadius: '10px',
+                border: '1.5px dashed var(--border-color)',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '0.65rem',
-                padding: '2rem',
+                gap: '0.4rem',
+                padding: '1rem',
                 textAlign: 'center',
                 cursor: 'pointer',
                 color: 'var(--text-secondary)',
               }}
             >
-              <Upload size={34} style={{ color: 'var(--primary)' }} />
-              <div style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--text-primary)' }}>
-                No {activeSide} template uploaded yet
-              </div>
-              <div style={{ fontSize: '0.8rem', maxWidth: '320px' }}>
-                Click here to upload an SVG, PNG, JPG, or WEBP template for {school?.name || 'this school'}. Detected fields will fill automatically.
+              <Upload size={22} style={{ color: 'var(--primary)' }} />
+              <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                Upload or choose a sample template from the left
               </div>
             </div>
           )}
+        </div>
+
+        {/* Column 3 (Right Side): Detected & Adjustable Fields Panel */}
+        <div className="template-col-fields">
+          <div className="glass-card template-studio-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem' }}>
+              <h3 style={{ margin: 0, fontSize: '0.9rem', fontWeight: 700 }}>
+                {activeSide === 'front' ? 'Front Side' : 'Back Side'} Fields ({currentFields.length})
+              </h3>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={handleTogglePhotoBox}
+                disabled={!hasCurrentTemplate}
+                style={{ fontSize: '0.72rem', padding: '0.28rem 0.55rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+              >
+                <ImageIcon size={13} />
+                <span>{currentMap.photoBox ? 'Remove Photo Box' : 'Add Photo Box'}</span>
+              </button>
+            </div>
+
+            {/* Add Student Field Row */}
+            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <select
+                value={newFieldKey}
+                onChange={(e) => setNewFieldKey(e.target.value)}
+                disabled={!hasCurrentTemplate}
+                style={{ flex: '1 1 140px', padding: '0.36rem 0.55rem', fontSize: '0.78rem' }}
+              >
+                {fieldOptions.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleAddField}
+                disabled={!hasCurrentTemplate}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.74rem', padding: '0.32rem 0.6rem' }}
+              >
+                <Plus size={13} /> Add Field
+              </button>
+            </div>
+
+            {/* Global Card Typography (Font) + Apply-to-All Controls */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.4rem',
+                padding: '0.42rem 0.55rem',
+                borderRadius: '8px',
+                background: 'var(--bg-glass)',
+                border: '1px solid var(--border-color)',
+              }}
+            >
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', flex: '1 1 170px' }}>
+                <span>Card Font:</span>
+                <select
+                  value={currentCardFont}
+                  onChange={(e) => handleUpdateAllFieldsStyle({ fontFamily: e.target.value })}
+                  disabled={!hasCurrentTemplate}
+                  title="Change font style for the entire ID card"
+                  style={{ flex: 1, minWidth: '110px', padding: '0.22rem 0.42rem', fontSize: '0.73rem' }}
+                >
+                  {ID_CARD_FONT_OPTIONS.map((font) => (
+                    <option key={font.value} value={font.value} style={{ fontFamily: font.value }}>
+                      {font.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {currentFields.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                    Value
+                    <input
+                      type="color"
+                      value={selectedField?.color?.startsWith('#') ? selectedField.color : '#111827'}
+                      onChange={(e) => handleUpdateAllFieldsStyle({ color: e.target.value })}
+                      title="Set value font color for all fields"
+                      style={{ width: '22px', height: '20px', padding: '1px', borderRadius: '5px', cursor: 'pointer' }}
+                    />
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                    Label
+                    <input
+                      type="color"
+                      value={selectedField?.labelColor?.startsWith('#') ? selectedField.labelColor : '#111827'}
+                      onChange={(e) => handleUpdateAllFieldsStyle({ labelColor: e.target.value })}
+                      title="Set field label color for all fields"
+                      style={{ width: '22px', height: '20px', padding: '1px', borderRadius: '5px', cursor: 'pointer' }}
+                    />
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                    Size (pt)
+                    <FontPtInput
+                      value={pctToPt(selectedField?.fontSizePct || 2.8, cardHeightPt, 1)}
+                      onCommit={(pt) =>
+                        handleUpdateAllFieldsStyle({ fontSizePct: ptToPct(pt, cardHeightPt) })
+                      }
+                      style={{ width: '50px', padding: '0.15rem 0.3rem', fontSize: '0.72rem' }}
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {/* Field List */}
+            {currentFields.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.32rem', maxHeight: '165px', overflowY: 'auto', paddingRight: '0.15rem' }}>
+                {currentFields.map((field) => {
+                  const isSelected = selectedField?.id === field.id;
+                  return (
+                    <div
+                      key={field.id}
+                      onClick={() => setSelectedItemId(field.id)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.4rem',
+                        padding: '0.35rem 0.55rem',
+                        borderRadius: '8px',
+                        border: `1px solid ${isSelected ? 'var(--primary)' : 'var(--border-color)'}`,
+                        background: isSelected ? 'var(--primary-light)' : 'var(--bg-glass)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.2 }}>
+                          {field.label}
+                        </div>
+                        <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>
+                          X: {pctToPt(field.xPct, cardWidthPt, 1)} pt • Y: {pctToPt(field.yPct, cardHeightPt, 1)} pt • Size: {pctToPt(field.fontSizePct || 2.8, cardHeightPt, 1)} pt
+                        </div>
+                      </div>
+
+                      <div
+                        style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexShrink: 0 }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="color"
+                          value={field.color?.startsWith('#') ? field.color : '#111827'}
+                          onChange={(e) => handleUpdateField(field.id, { color: e.target.value })}
+                          title={`Change ${field.label} font color`}
+                          style={{ width: '21px', height: '21px', padding: '1px', borderRadius: '5px', cursor: 'pointer' }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextPt = Math.max(
+                              3.5,
+                              pctToPt(field.fontSizePct || 2.8, cardHeightPt, 1) - 0.5
+                            );
+                            handleUpdateField(field.id, {
+                              fontSizePct: ptToPct(nextPt, cardHeightPt),
+                            });
+                          }}
+                          title="Decrease font size (0.5 pt)"
+                          style={{
+                            width: '20px',
+                            height: '20px',
+                            borderRadius: '5px',
+                            border: '1px solid var(--border-color)',
+                            color: 'var(--text-primary)',
+                            fontSize: '0.74rem',
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          -
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextPt = Math.min(
+                              22,
+                              pctToPt(field.fontSizePct || 2.8, cardHeightPt, 1) + 0.5
+                            );
+                            handleUpdateField(field.id, {
+                              fontSizePct: ptToPct(nextPt, cardHeightPt),
+                            });
+                          }}
+                          title="Increase font size (0.5 pt)"
+                          style={{
+                            width: '20px',
+                            height: '20px',
+                            borderRadius: '5px',
+                            border: '1px solid var(--border-color)',
+                            color: 'var(--text-primary)',
+                            fontSize: '0.74rem',
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          +
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteField(field.id)}
+                          title="Remove Field"
+                          style={{ color: '#e11d48', padding: '3px' }}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Selected Photo Box Controls */}
+            {selectedItemId === 'photoBox' && currentMap.photoBox && (
+              <div
+                style={{
+                  borderTop: '1px solid var(--border-color)',
+                  paddingTop: '0.55rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.45rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--primary, #6C5CE7)' }}>
+                    Editing: Photo Box
+                  </span>
+                  <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)' }}>
+                    Drag photo box or bottom-right corner on preview
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                  <label style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                    Corner Radius ({Math.round(((currentMap.photoBox.borderRadius ?? 4) * 0.75) * 10) / 10} pt)
+                  </label>
+                  <input
+                    type="range"
+                    min="0"
+                    max="60"
+                    step="1"
+                    value={currentMap.photoBox.borderRadius ?? 4}
+                    onChange={(e) => handleUpdatePhotoBox({ borderRadius: Number(e.target.value) })}
+                    style={{ flex: 1, padding: 0 }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Selected Field Manual Typography & Colors */}
+            {selectedField && (
+              <div
+                style={{
+                  borderTop: '1px solid var(--border-color)',
+                  paddingTop: '0.55rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.5rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.35rem' }}>
+                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--primary, #6C5CE7)' }}>
+                    Editing: {selectedField.label}
+                  </span>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedField.showLabel)}
+                      onChange={(e) => handleUpdateField(selectedField.id, { showLabel: e.target.checked })}
+                      style={{ width: '13px', height: '13px', padding: 0 }}
+                    />
+                    Show Field Label
+                  </label>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <label style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                    Field Font:
+                  </label>
+                  <select
+                    value={selectedField.fontFamily || currentCardFont}
+                    onChange={(e) => handleUpdateField(selectedField.id, { fontFamily: e.target.value })}
+                    style={{ flex: '1 1 130px', padding: '0.24rem 0.45rem', fontSize: '0.74rem' }}
+                  >
+                    {ID_CARD_FONT_OPTIONS.map((font) => (
+                      <option key={`fld-${font.value}`} value={font.value} style={{ fontFamily: font.value }}>
+                        {font.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {selectedField.showLabel && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <label style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                      Label:
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedField.label || ''}
+                      onChange={(e) => handleUpdateField(selectedField.id, { label: e.target.value })}
+                      style={{ flex: 1, padding: '0.26rem 0.5rem', fontSize: '0.76rem' }}
+                    />
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '0.45rem' }}>
+                  {/* Value Font Color */}
+                  <div style={{ padding: '0.4rem 0.45rem', borderRadius: '8px', background: 'var(--bg-glass)', border: '1px solid var(--border-color)' }}>
+                    <label style={{ display: 'block', fontSize: '0.66rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
+                      Value Color
+                    </label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
+                      <input
+                        type="color"
+                        value={selectedField.color?.startsWith('#') ? selectedField.color : '#111827'}
+                        onChange={(e) => handleUpdateField(selectedField.id, { color: e.target.value })}
+                        style={{ width: '28px', height: '22px', padding: '1px', borderRadius: '5px', cursor: 'pointer' }}
+                      />
+                      {QUICK_INK_COLORS.map((hex) => (
+                        <button
+                          key={`val-${hex}`}
+                          type="button"
+                          onClick={() => handleUpdateField(selectedField.id, { color: hex })}
+                          title={`Set value color ${hex}`}
+                          style={{
+                            width: '15px',
+                            height: '15px',
+                            borderRadius: '50%',
+                            background: hex,
+                            border:
+                              (selectedField.color || '#111827').toLowerCase() === hex
+                                ? '2px solid var(--primary, #6C5CE7)'
+                                : '1px solid #94a3b8',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Field Label Color */}
+                  <div style={{ padding: '0.4rem 0.45rem', borderRadius: '8px', background: 'var(--bg-glass)', border: '1px solid var(--border-color)' }}>
+                    <label style={{ display: 'block', fontSize: '0.66rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
+                      Field Label Color
+                    </label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
+                      <input
+                        type="color"
+                        value={
+                          selectedField.labelColor?.startsWith('#')
+                            ? selectedField.labelColor
+                            : selectedField.color?.startsWith('#')
+                            ? selectedField.color
+                            : '#111827'
+                        }
+                        onChange={(e) =>
+                          handleUpdateField(selectedField.id, {
+                            labelColor: e.target.value,
+                            showLabel: true,
+                          })
+                        }
+                        style={{ width: '28px', height: '22px', padding: '1px', borderRadius: '5px', cursor: 'pointer' }}
+                      />
+                      {QUICK_INK_COLORS.map((hex) => (
+                        <button
+                          key={`lbl-${hex}`}
+                          type="button"
+                          onClick={() =>
+                            handleUpdateField(selectedField.id, {
+                              labelColor: hex,
+                              showLabel: true,
+                            })
+                          }
+                          title={`Set field label color ${hex}`}
+                          style={{
+                            width: '15px',
+                            height: '15px',
+                            borderRadius: '50%',
+                            background: hex,
+                            border:
+                              (selectedField.labelColor || selectedField.color || '#111827').toLowerCase() === hex
+                                ? '2px solid var(--primary, #6C5CE7)'
+                                : '1px solid #94a3b8',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(145px, 1.3fr) minmax(115px, 1fr) auto',
+                    gap: '0.5rem',
+                    alignItems: 'end',
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <label style={{ display: 'block', fontSize: '0.66rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '2px' }}>
+                      Font Size ({pctToPt(selectedField.fontSizePct || 2.8, cardHeightPt, 1)} pt)
+                    </label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0 }}>
+                      <input
+                        type="range"
+                        min="3.5"
+                        max="22"
+                        step="0.5"
+                        value={pctToPt(selectedField.fontSizePct || 2.8, cardHeightPt, 1)}
+                        onChange={(e) =>
+                          handleUpdateField(selectedField.id, {
+                            fontSizePct: ptToPct(e.target.value, cardHeightPt),
+                          })
+                        }
+                        style={{ flex: 1, minWidth: 0, width: '100%', padding: 0 }}
+                      />
+                      <FontPtInput
+                        value={pctToPt(selectedField.fontSizePct || 2.8, cardHeightPt, 1)}
+                        onCommit={(pt) =>
+                          handleUpdateField(selectedField.id, {
+                            fontSizePct: ptToPct(pt, cardHeightPt),
+                          })
+                        }
+                        style={{ width: '48px', flexShrink: 0, padding: '0.15rem 0.3rem', fontSize: '0.72rem' }}
+                      />
+                    </div>
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <label style={{ display: 'block', fontSize: '0.66rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '2px' }}>
+                      Max Width ({pctToPt(selectedField.maxWidthPct || 65, cardWidthPt, 1)} pt)
+                    </label>
+                    <input
+                      type="range"
+                      min={Math.max(15, Math.round(cardWidthPt * 0.12))}
+                      max={Math.round(cardWidthPt * 0.92)}
+                      step="1"
+                      value={pctToPt(selectedField.maxWidthPct || 65, cardWidthPt, 1)}
+                      onChange={(e) =>
+                        handleUpdateField(selectedField.id, {
+                          maxWidthPct: ptToPct(e.target.value, cardWidthPt),
+                        })
+                      }
+                      style={{ width: '100%', minWidth: 0, padding: 0 }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap' }}>
+                    {['left', 'center', 'right'].map((al) => (
+                      <button
+                        key={al}
+                        type="button"
+                        className={`btn btn-sm ${(selectedField.align || 'left') === al ? 'btn-primary' : 'btn-outline'}`}
+                        onClick={() => handleUpdateField(selectedField.id, { align: al })}
+                        style={{ padding: '0.2rem 0.4rem', minHeight: '25px', fontSize: '0.68rem', textTransform: 'capitalize' }}
+                      >
+                        {al[0].toUpperCase()}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${(selectedField.fontWeight || 700) >= 700 ? 'btn-primary' : 'btn-outline'}`}
+                      onClick={() =>
+                        handleUpdateField(selectedField.id, {
+                          fontWeight: (selectedField.fontWeight || 700) >= 700 ? 500 : 700,
+                        })
+                      }
+                      style={{ padding: '0.2rem 0.45rem', minHeight: '25px', fontSize: '0.68rem' }}
+                    >
+                      Bold
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

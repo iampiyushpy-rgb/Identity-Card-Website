@@ -3,6 +3,22 @@
  * data placeholders/labels and photo frames, and resolving student values.
  */
 
+export const ID_CARD_FONT_OPTIONS = [
+  { label: 'Inter (Default)', value: '"Inter", system-ui, sans-serif' },
+  { label: 'Poppins', value: '"Poppins", sans-serif' },
+  { label: 'Roboto', value: '"Roboto", sans-serif' },
+  { label: 'Montserrat', value: '"Montserrat", sans-serif' },
+  { label: 'Lato', value: '"Lato", sans-serif' },
+  { label: 'Open Sans', value: '"Open Sans", sans-serif' },
+  { label: 'Oswald (Condensed)', value: '"Oswald", sans-serif' },
+  { label: 'Arial / Clean Sans', value: 'Arial, Helvetica, sans-serif' },
+  { label: 'Trebuchet MS', value: '"Trebuchet MS", Helvetica, sans-serif' },
+  { label: 'Georgia (Serif)', value: 'Georgia, "Times New Roman", serif' },
+  { label: 'Playfair Display (Serif)', value: '"Playfair Display", Georgia, serif' },
+  { label: 'Times New Roman', value: '"Times New Roman", Times, serif' },
+  { label: 'Roboto Mono (Monospace)', value: '"Roboto Mono", "Courier New", monospace' },
+];
+
 export const STUDENT_FIELD_OPTIONS = [
   { key: 'full_name', label: 'Student Name' },
   { key: 'class_section', label: 'Class & Section' },

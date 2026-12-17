@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { ThemeSelector } from './ThemeSelector';
 import { adminApi } from '../api/adminApi';
 import { schoolApi } from '../api/schoolApi';
 import { teacherApi } from '../api/teacherApi';
@@ -231,7 +232,7 @@ export const Sidebar = ({ isOpen = false, onClose, expanded = false, onToggleExp
         </nav>
       </div>
 
-      {/* Bottom Floating Pill Capsule: Logout */}
+      {/* Bottom Floating Pill Capsule: Logout + Day/Night Theme Toggle */}
       <div className="pill-bottom-dock">
         <div className="pill-sidebar-footer">
           <button
@@ -246,6 +247,10 @@ export const Sidebar = ({ isOpen = false, onClose, expanded = false, onToggleExp
             </span>
             {(expanded || isOpen) && <span className="pill-footer-label">Logout</span>}
           </button>
+
+          <div className="pill-theme-slot">
+            <ThemeSelector />
+          </div>
         </div>
       </div>
     </aside>

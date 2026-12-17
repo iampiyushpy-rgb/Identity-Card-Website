@@ -123,18 +123,20 @@ export const AddStudent = () => {
   };
 
   return (
-    <div style={{ maxWidth: '860px', margin: '0 auto', width: '100%' }}>
-      <div style={{ marginBottom: '1.25rem' }}>
-        <button className="btn btn-secondary btn-sm" onClick={() => navigate('/teacher/students')}>
-          <ArrowLeft size={16} /> Back to Students
-        </button>
-      </div>
+    <div style={{ maxWidth: '1180px', margin: '0 auto', width: '100%' }}>
+      <div className="sticky-page-navbar">
+        <div className="sticky-nav-back-row">
+          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/teacher/students')}>
+            <ArrowLeft size={16} /> Back to Students
+          </button>
+        </div>
 
-      <div className="page-header" style={{ marginBottom: '1.5rem' }}>
-        <div>
-          <h1 className="page-title">
-            <UserPlus size={28} color="#4f46e5" /> Enroll Student
-          </h1>
+        <div className="page-header">
+          <div>
+            <h1 className="page-title">
+              <UserPlus size={28} color="#4f46e5" /> Enroll Student
+            </h1>
+          </div>
         </div>
       </div>
 
@@ -150,6 +152,7 @@ export const AddStudent = () => {
       )}
 
       <form onSubmit={handleSubmit}>
+        <div className="add-student-form-grid">
         {/* Card 1: Student Identity Information in 2-Column Grid */}
         <div className="form-card-section">
           <div className="form-card-header">
@@ -382,7 +385,7 @@ export const AddStudent = () => {
             </div>
           </div>
 
-          <PhotoCaptureInput
+            <PhotoCaptureInput
             photoPreview={photoPreview}
             photoNumber={formData.photo_number}
             onPhotoNumberChange={(val) => setFormData({ ...formData, photo_number: val })}
@@ -397,9 +400,10 @@ export const AddStudent = () => {
             }}
           />
         </div>
+        </div>
 
         {/* Form Action Controls */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.65rem', marginTop: '0.95rem', flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-secondary" onClick={() => navigate('/teacher/students')}>
             Cancel
           </button>

@@ -600,8 +600,8 @@ export const TeacherStudentsList = () => {
                     }}
                   />
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.45rem', gap: '0.4rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
                         <input
                           type="checkbox"
                           checked={selectedStudentIds.includes(student.id)}
@@ -612,18 +612,18 @@ export const TeacherStudentsList = () => {
                               setSelectedStudentIds([...selectedStudentIds, student.id]);
                             }
                           }}
-                          style={{ cursor: 'pointer', transform: 'scale(1.15)' }}
+                          style={{ cursor: 'pointer', transform: 'scale(1.1)' }}
                         />
                         {student.photo ? (
                           <img
                             src={student.photo}
                             alt=""
                             style={{
-                              width: '46px',
-                              height: '52px',
+                              width: '36px',
+                              height: '38px',
                               borderRadius: '8px',
                               objectFit: 'cover',
-                              border: '2px solid rgba(79, 70, 229, 0.4)',
+                              border: '1.5px solid rgba(79, 70, 229, 0.4)',
                               boxShadow: '0 2px 6px rgba(0, 0, 0, 0.25)',
                               flexShrink: 0,
                             }}
@@ -631,8 +631,8 @@ export const TeacherStudentsList = () => {
                         ) : (
                           <div
                             style={{
-                              width: '46px',
-                              height: '52px',
+                              width: '36px',
+                              height: '38px',
                               borderRadius: '8px',
                               background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(6, 182, 212, 0.2))',
                               border: '1.5px solid rgba(79, 70, 229, 0.3)',
@@ -641,7 +641,7 @@ export const TeacherStudentsList = () => {
                               alignItems: 'center',
                               justifyContent: 'center',
                               fontWeight: '800',
-                              fontSize: '1.2rem',
+                              fontSize: '0.95rem',
                               flexShrink: 0,
                             }}
                           >
@@ -649,14 +649,14 @@ export const TeacherStudentsList = () => {
                           </div>
                         )}
                         <div style={{ minWidth: 0 }}>
-                          <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
+                          <h4 style={{ margin: 0, fontSize: '0.88rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
                             {student.full_name}
                           </h4>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '3px', alignItems: 'center' }}>
-                            <span style={{ fontFamily: 'monospace', fontSize: '0.72rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 6px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', display: 'flex', gap: '0.3rem', flexWrap: 'wrap', marginTop: '2px', alignItems: 'center' }}>
+                            <span style={{ fontFamily: 'monospace', fontSize: '0.68rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 5px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
                               {student.admission_number}
                             </span>
-                            <span style={{ color: 'var(--text-muted)' }}>Roll: #{student.roll_number || 'N/A'}</span>
+                            <span style={{ color: 'var(--text-muted)' }}>Roll #{student.roll_number || 'N/A'}</span>
                           </div>
                         </div>
                       </div>
@@ -667,7 +667,7 @@ export const TeacherStudentsList = () => {
                           flexShrink: 0,
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: '0.35rem',
+                          gap: '0.3rem',
                         }}
                       >
                         <span
@@ -678,17 +678,17 @@ export const TeacherStudentsList = () => {
                       </span>
                     </div>
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBottom: '0.75rem' }}>
-                      <span style={{ fontSize: '0.72rem', background: 'var(--bg-card-subtle)', padding: '0.2rem 0.5rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.28rem', marginBottom: '0.48rem' }}>
+                      <span style={{ fontSize: '0.68rem', background: 'var(--bg-card-subtle)', padding: '0.14rem 0.42rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
                         {student.section_name ? `${student.class_name || 'Class'} - ${student.section_name}` : student.class_name || 'Class'}
                       </span>
                       {student.blood_group && (
-                        <span style={{ fontSize: '0.72rem', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', padding: '0.2rem 0.5rem', borderRadius: '4px', fontWeight: '600' }}>
+                        <span style={{ fontSize: '0.68rem', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', padding: '0.14rem 0.42rem', borderRadius: '4px', fontWeight: '600' }}>
                           {student.blood_group}
                         </span>
                       )}
                       {student.emergency_contact && (
-                        <span style={{ fontSize: '0.72rem', background: 'var(--bg-card-subtle)', padding: '0.2rem 0.5rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <span style={{ fontSize: '0.68rem', background: 'var(--bg-card-subtle)', padding: '0.14rem 0.42rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '3px' }}>
                           <Phone size={10} /> {student.emergency_contact}
                         </span>
                       )}
@@ -1094,7 +1094,7 @@ export const TeacherStudentsList = () => {
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={editSubmitting}>
-              {editSubmitting ? 'Saving Changes...' : 'Save Changes'}
+              {editSubmitting ? 'Saving...' : 'Save'}
             </button>
           </div>
         </form>

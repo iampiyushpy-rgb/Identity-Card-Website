@@ -57,7 +57,7 @@ export const StatsCard = ({ title, value, icon: Icon, color = '#6C5CE7', trend, 
           boxShadow: `0 6px 16px ${color}20`,
         }}
       >
-        <Icon size={22} />
+        <Icon size={18} />
       </div>
     </div>
   );

@@ -168,7 +168,7 @@ export const SchoolDashboard = () => {
       </div>
 
       {/* Recent Enrolled Students */}
-      <div style={{ marginTop: '2rem' }}>
+      <div style={{ marginTop: '0.95rem' }}>
         <div className="section-header">
           <h2>Recent Student Admissions</h2>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -223,18 +223,18 @@ export const SchoolDashboard = () => {
                     }}
                   />
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.65rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.45rem', gap: '0.4rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
                         {student.photo ? (
                           <img
                             src={student.photo}
                             alt=""
                             style={{
-                              width: '42px',
-                              height: '48px',
+                              width: '34px',
+                              height: '36px',
                               borderRadius: '8px',
                               objectFit: 'cover',
-                              border: '2px solid rgba(79, 70, 229, 0.4)',
+                              border: '1.5px solid rgba(79, 70, 229, 0.4)',
                               boxShadow: '0 2px 6px rgba(0, 0, 0, 0.25)',
                               flexShrink: 0,
                             }}
@@ -242,8 +242,8 @@ export const SchoolDashboard = () => {
                         ) : (
                           <div
                             style={{
-                              width: '42px',
-                              height: '48px',
+                              width: '34px',
+                              height: '36px',
                               borderRadius: '8px',
                               background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(6, 182, 212, 0.2))',
                               border: '1.5px solid rgba(79, 70, 229, 0.3)',
@@ -252,7 +252,7 @@ export const SchoolDashboard = () => {
                               alignItems: 'center',
                               justifyContent: 'center',
                               fontWeight: '800',
-                              fontSize: '1.1rem',
+                              fontSize: '0.95rem',
                               flexShrink: 0,
                             }}
                           >
@@ -260,12 +260,12 @@ export const SchoolDashboard = () => {
                           </div>
                         )}
                         <div style={{ minWidth: 0 }}>
-                          <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
+                          <h4 style={{ margin: 0, fontSize: '0.88rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
                             {student.full_name}
                           </h4>
-                          <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
                             <span>Adm:</span>
-                            <span style={{ fontFamily: 'monospace', fontSize: '0.7rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 5px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
+                            <span style={{ fontFamily: 'monospace', fontSize: '0.68rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 5px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
                               {student.admission_number}
                             </span>
                           </div>
@@ -277,12 +277,12 @@ export const SchoolDashboard = () => {
                       </span>
                     </div>
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBottom: '0.5rem' }}>
-                      <span style={{ fontSize: '0.72rem', background: 'var(--bg-card-subtle)', padding: '0.2rem 0.5rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginBottom: '0.45rem' }}>
+                      <span style={{ fontSize: '0.7rem', background: 'var(--bg-card-subtle)', padding: '0.16rem 0.45rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
                         {student.class_name || 'Class'} - {student.section_name || 'Sec'}
                       </span>
                       {student.roll_number && (
-                        <span style={{ fontSize: '0.72rem', background: 'var(--bg-card-subtle)', padding: '0.2rem 0.5rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                        <span style={{ fontSize: '0.7rem', background: 'var(--bg-card-subtle)', padding: '0.16rem 0.45rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
                           Roll #{student.roll_number}
                         </span>
                       )}

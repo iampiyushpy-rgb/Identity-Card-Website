@@ -345,58 +345,64 @@ export const PaymentHistory = () => {
     },
   ];
 
-  return (
-    <div>
-      {selectedSchool && (
-        <div style={{ marginBottom: '1rem' }}>
+  const headerBarContent = (
+    <div className="page-header">
+      <div>
+        <h1 className="page-title">
+          <CreditCard size={28} color="#4f46e5" />{' '}
+          {selectedSchool ? selectedSchool.name : 'Platform Payment History'}
+        </h1>
+      </div>
+      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+        {/* View Toggle */}
+        <div className="view-toggle">
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => {
-              setSelectedSchoolId(null);
-              setSearch('');
-              setTypeFilter('all');
-            }}
+            className={`view-toggle-btn ${viewMode === 'card' ? 'active' : ''}`}
+            onClick={() => setViewMode('card')}
+            title="Card Grid View"
           >
-            <ArrowLeft size={15} /> Back to Schools
+            <LayoutGrid size={15} /> Card View
+          </button>
+          <button
+            type="button"
+            className={`view-toggle-btn ${viewMode === 'table' ? 'active' : ''}`}
+            onClick={() => setViewMode('table')}
+            title="Table View"
+          >
+            <List size={15} /> Table View
           </button>
         </div>
-      )}
 
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">
-            <CreditCard size={28} color="#4f46e5" />{' '}
-            {selectedSchool ? selectedSchool.name : 'Platform Payment History'}
-          </h1>
-          
-        </div>
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          {/* View Toggle */}
-          <div className="view-toggle">
+        <button className="btn btn-primary" onClick={handleOpenRecordModal}>
+          <Plus size={16} /> Record Payment
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div>
+      {selectedSchool ? (
+        <div className="sticky-page-navbar">
+          <div className="sticky-nav-back-row">
             <button
               type="button"
-              className={`view-toggle-btn ${viewMode === 'card' ? 'active' : ''}`}
-              onClick={() => setViewMode('card')}
-              title="Card Grid View"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setSelectedSchoolId(null);
+                setSearch('');
+                setTypeFilter('all');
+              }}
             >
-              <LayoutGrid size={15} /> Card View
-            </button>
-            <button
-              type="button"
-              className={`view-toggle-btn ${viewMode === 'table' ? 'active' : ''}`}
-              onClick={() => setViewMode('table')}
-              title="Table View"
-            >
-              <List size={15} /> Table View
+              <ArrowLeft size={15} /> Back to Schools
             </button>
           </div>
-
-          <button className="btn btn-primary" onClick={handleOpenRecordModal}>
-            <Plus size={16} /> Record Payment
-          </button>
+          {headerBarContent}
         </div>
-      </div>
+      ) : (
+        headerBarContent
+      )}
 
       {selectedSchool && (
         <div className="stats-grid compact-stats-grid" style={{ marginBottom: '1rem' }}>
@@ -804,7 +810,7 @@ export const PaymentHistory = () => {
                 ? 'Saving...'
                 : editingPayment
                 ? 'Update Payment'
-                : 'Save Payment Record'}
+                : 'Save'}
             </button>
           </div>
         </form>

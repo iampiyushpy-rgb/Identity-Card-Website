@@ -12,13 +12,15 @@ import {
   AlertCircle,
   LayoutGrid,
   List,
-  MapPin,
   Mail,
   Phone,
   Shield,
   Trash2,
   Eye,
   EyeOff,
+  GraduationCap,
+  Users,
+  CheckCircle2,
 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -193,27 +195,44 @@ export const SchoolsList = () => {
       ),
     },
     {
-      header: 'Location & Contact',
+      header: 'Contact',
       render: (row) => (
-        <div style={{ fontSize: '0.85rem' }}>
-          <div>{row.city ? `${row.city}, ${row.state || ''}` : 'N/A'}</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{row.email || row.phone || ''}</div>
+        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+          <div>{row.email || '—'}</div>
+          {row.phone && <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{row.phone}</div>}
         </div>
       ),
     },
     {
       header: 'Students & Teachers',
       render: (row) => (
-        <div>
-          <span
-            onClick={() => navigate(`/admin/schools/${row.id}/students`)}
-            style={{ fontWeight: '700', color: '#06b6d4', cursor: 'pointer', textDecoration: 'underline' }}
-            title="Click to view class-wise student roster & ID card status"
-          >
-            {row.total_students || 0} students →
-          </span>
-          <span style={{ color: 'var(--text-muted)' }}> • </span>
-          <span style={{ fontWeight: '600', color: 'var(--text-secondary)' }}>{row.total_teachers || 0} teachers</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.8rem' }}>
+          <div>
+            <span
+              onClick={() => navigate(`/admin/schools/${row.id}/students`)}
+              style={{ fontWeight: '700', color: '#06b6d4', cursor: 'pointer', textDecoration: 'underline' }}
+              title="Click to view class-wise student roster"
+            >
+              {row.total_students || 0} Students
+            </span>
+            <span style={{ color: 'var(--text-muted)' }}> • </span>
+            <span style={{ color: '#10b981', fontWeight: '600' }}>
+              {row.approved_students_count || 0} Approved
+            </span>
+          </div>
+          <div>
+            <span
+              onClick={() => navigate(`/admin/schools/${row.id}/teachers`)}
+              style={{ fontWeight: '700', color: '#6C5CE7', cursor: 'pointer', textDecoration: 'underline' }}
+              title="Click to view faculty teachers"
+            >
+              {row.total_teachers || 0} Teachers
+            </span>
+            <span style={{ color: 'var(--text-muted)' }}> • </span>
+            <span style={{ color: '#10b981', fontWeight: '600' }}>
+              {row.approved_teachers_count || 0} Approved
+            </span>
+          </div>
         </div>
       ),
     },
@@ -361,12 +380,20 @@ export const SchoolsList = () => {
                   }}
                 />
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      gap: '0.5rem',
+                      marginBottom: '0.45rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0, flex: '1 1 auto' }}>
                       <div
                         style={{
-                          width: '46px',
-                          height: '52px',
+                          width: '36px',
+                          height: '38px',
                           borderRadius: '8px',
                           background: school.logo
                             ? '#ffffff'
@@ -379,7 +406,7 @@ export const SchoolsList = () => {
                           border: '1.5px solid rgba(79, 70, 229, 0.35)',
                           boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)',
                           overflow: 'hidden',
-                          padding: school.logo ? '3px' : 0,
+                          padding: school.logo ? '2px' : 0,
                         }}
                       >
                         {school.logo ? (
@@ -389,53 +416,159 @@ export const SchoolsList = () => {
                             style={{ width: '100%', height: '100%', objectFit: 'contain' }}
                           />
                         ) : (
-                          <Building2 size={24} />
+                          <Building2 size={18} />
                         )}
                       </div>
-                      <div style={{ minWidth: 0 }}>
-                        <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <h4 style={{ margin: 0, fontSize: '0.9rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
                           {school.name}
                         </h4>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '3px' }}>
-                          <MapPin size={11} style={{ flexShrink: 0, color: '#06b6d4' }} />
-                          <span>{school.city ? `${school.city}, ${school.state || ''}` : 'Location unlisted'}</span>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '2px', wordBreak: 'break-word' }}>
+                          Principal: <strong style={{ color: '#06b6d4' }}>{school.principal_name || 'Not assigned'}</strong>
                         </div>
                       </div>
                     </div>
 
                     <button
                       onClick={() => handleToggleStatus(school.id)}
-                      style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.35rem', padding: 0 }}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.3rem', padding: 0, flexShrink: 0 }}
                       title="Click to toggle status"
                     >
                       <span className={`badge badge-${school.status}`}>{school.status}</span>
                       {school.status === 'active' ? (
-                        <ToggleRight size={22} color="#10b981" />
+                        <ToggleRight size={19} color="#10b981" />
                       ) : (
-                        <ToggleLeft size={22} color="#f43f5e" />
+                        <ToggleLeft size={19} color="#f43f5e" />
                       )}
                     </button>
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.85rem' }}>
-                    <div style={{ fontSize: '0.78rem' }}>
-                      Principal: <strong style={{ color: '#06b6d4' }}>{school.principal_name || 'Not assigned'}</strong>
+                  {(school.email || school.phone) && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '0.3rem 0.65rem',
+                        fontSize: '0.71rem',
+                        color: 'var(--text-muted)',
+                        marginBottom: '0.45rem',
+                      }}
+                    >
+                      {school.email && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', minWidth: 0, wordBreak: 'break-all' }}>
+                          <Mail size={10} style={{ flexShrink: 0 }} /> {school.email}
+                        </span>
+                      )}
+                      {school.phone && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+                          <Phone size={10} style={{ flexShrink: 0 }} /> {school.phone}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Responsive Student & Teacher Stats Summary Grid */}
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                      gap: '0.38rem',
+                      marginBottom: '0.55rem',
+                    }}
+                  >
+                    <div
+                      onClick={() => navigate(`/admin/schools/${school.id}/students`)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          navigate(`/admin/schools/${school.id}/students`);
+                        }
+                      }}
+                      title="View Students Roster"
+                      style={{
+                        padding: '0.35rem 0.5rem',
+                        borderRadius: '8px',
+                        background: 'var(--bg-glass)',
+                        border: '1px solid var(--border-subtle)',
+                        cursor: 'pointer',
+                        minWidth: 0,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.67rem', color: 'var(--text-muted)', fontWeight: '600' }}>
+                        <GraduationCap size={11} color="#06b6d4" style={{ flexShrink: 0 }} />
+                        <span>Total Students</span>
+                      </div>
+                      <div style={{ fontSize: '0.9rem', fontWeight: '800', color: 'var(--text-primary)', marginTop: '1px' }}>
+                        {school.total_students || 0}
+                      </div>
                     </div>
 
-                    {(school.email || school.phone) && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                        {school.email && (
-                          <span style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
-                            <Mail size={11} /> {school.email}
-                          </span>
-                        )}
-                        {school.phone && (
-                          <span style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
-                            <Phone size={11} /> {school.phone}
-                          </span>
-                        )}
+                    <div
+                      onClick={() => navigate(`/admin/schools/${school.id}/teachers`)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          navigate(`/admin/schools/${school.id}/teachers`);
+                        }
+                      }}
+                      title="View Teachers Roster"
+                      style={{
+                        padding: '0.35rem 0.5rem',
+                        borderRadius: '8px',
+                        background: 'var(--bg-glass)',
+                        border: '1px solid var(--border-subtle)',
+                        cursor: 'pointer',
+                        minWidth: 0,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.67rem', color: 'var(--text-muted)', fontWeight: '600' }}>
+                        <Users size={11} color="#6C5CE7" style={{ flexShrink: 0 }} />
+                        <span>Total Teachers</span>
                       </div>
-                    )}
+                      <div style={{ fontSize: '0.9rem', fontWeight: '800', color: 'var(--text-primary)', marginTop: '1px' }}>
+                        {school.total_teachers || 0}
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        padding: '0.35rem 0.5rem',
+                        borderRadius: '8px',
+                        background: 'rgba(16, 185, 129, 0.08)',
+                        border: '1px solid rgba(16, 185, 129, 0.22)',
+                        minWidth: 0,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.67rem', color: '#10b981', fontWeight: '600' }}>
+                        <CheckCircle2 size={11} style={{ flexShrink: 0 }} />
+                        <span>Student Approve</span>
+                      </div>
+                      <div style={{ fontSize: '0.9rem', fontWeight: '800', color: '#10b981', marginTop: '1px' }}>
+                        {school.approved_students_count || 0}
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        padding: '0.35rem 0.5rem',
+                        borderRadius: '8px',
+                        background: 'rgba(0, 191, 166, 0.08)',
+                        border: '1px solid rgba(0, 191, 166, 0.22)',
+                        minWidth: 0,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.67rem', color: '#00BFA6', fontWeight: '600' }}>
+                        <CheckCircle2 size={11} style={{ flexShrink: 0 }} />
+                        <span>Teacher Approve</span>
+                      </div>
+                      <div style={{ fontSize: '0.9rem', fontWeight: '800', color: '#00BFA6', marginTop: '1px' }}>
+                        {school.approved_teachers_count || 0}
+                      </div>
+                    </div>
                   </div>
                 </div>
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
-import { Navbar } from './Navbar';
+import { Menu } from 'lucide-react';
 
 export const Layout = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -66,7 +66,16 @@ export const Layout = () => {
       />
 
       <div className="main-content">
-        <Navbar onToggleMenu={toggleSidebar} isMenuOpen={mobileOpen} />
+        <button
+          type="button"
+          className="mobile-drawer-fab"
+          onClick={toggleSidebar}
+          title="Open Menu"
+          aria-label="Open navigation menu"
+          aria-expanded={mobileOpen}
+        >
+          <Menu size={20} />
+        </button>
         <main className="page-wrapper">
           <Outlet />
         </main>

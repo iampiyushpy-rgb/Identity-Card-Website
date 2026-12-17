@@ -356,12 +356,20 @@ export const BulkStudentImportModal = ({
             }
           });
 
-          // Fallbacks for class and section
-          if (!item.class_name) {
-            item.class_name = 'Class 1';
-          }
-          if (!item.section_name) {
-            item.section_name = 'A';
+          // Leave missing/placeholder class empty instead of fabricating 'Class 1'
+          const rawCls = String(item.class_name || '').trim();
+          const lowerCls = rawCls.toLowerCase();
+          if (
+            !rawCls ||
+            ['-', '--', '---', 'na', 'n/a', 'none', 'null', 'nil', 'unassigned', 'unassigned class'].includes(lowerCls)
+          ) {
+            item.class_name = '';
+            item.section_name = '';
+          } else {
+            item.class_name = rawCls;
+            if (!item.section_name) {
+              item.section_name = 'A';
+            }
           }
 
           return item;
@@ -369,11 +377,19 @@ export const BulkStudentImportModal = ({
 
         // Compute class stats and extra columns
         const classStats = {};
+        let unassignedCount = 0;
         const extraCols = new Set();
         students.forEach((s) => {
-          classStats[s.class_name] = (classStats[s.class_name] || 0) + 1;
+          if (s.class_name) {
+            classStats[s.class_name] = (classStats[s.class_name] || 0) + 1;
+          } else {
+            unassignedCount += 1;
+          }
           Object.keys(s.extra_fields).forEach((k) => extraCols.add(k));
         });
+        if (unassignedCount > 0) {
+          classStats['Unassigned Class'] = unassignedCount;
+        }
 
         setDetectedClasses(classStats);
         setDetectedExtraCols(Array.from(extraCols));
@@ -884,28 +900,33 @@ export const BulkStudentImportModal = ({
                           marginBottom: '0.5rem',
                         }}
                       >
-                        <Layers size={15} /> Classes Detected ({Object.keys(detectedClasses).length})
+                        <Layers size={15} /> Classes Detected ({Object.keys(detectedClasses).filter((k) => k !== 'Unassigned Class').length})
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                        {Object.entries(detectedClasses).map(([cName, count]) => (
-                          <span
-                            key={cName}
-                            style={{
-                              fontSize: '0.75rem',
-                              background: 'rgba(6, 182, 212, 0.1)',
-                              color: '#0891b2',
-                              padding: '0.2rem 0.55rem',
-                              borderRadius: '6px',
-                              fontWeight: '600',
-                              border: '1px solid rgba(6, 182, 212, 0.25)',
-                            }}
-                          >
-                            {cName}: <strong>{count}</strong>
-                          </span>
-                        ))}
+                        {Object.entries(detectedClasses).map(([cName, count]) => {
+                          const isUnassigned = cName === 'Unassigned Class';
+                          return (
+                            <span
+                              key={cName}
+                              style={{
+                                fontSize: '0.75rem',
+                                background: isUnassigned ? 'rgba(245, 158, 11, 0.12)' : 'rgba(6, 182, 212, 0.1)',
+                                color: isUnassigned ? '#d97706' : '#0891b2',
+                                padding: '0.2rem 0.55rem',
+                                borderRadius: '6px',
+                                fontWeight: '600',
+                                border: isUnassigned
+                                  ? '1px solid rgba(245, 158, 11, 0.35)'
+                                  : '1px solid rgba(6, 182, 212, 0.25)',
+                              }}
+                            >
+                              {cName}: <strong>{count}</strong>
+                            </span>
+                          );
+                        })}
                       </div>
                       <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.4rem' }}>
-                        * Missing classes will be automatically created.
+                        * Missing named classes are auto-created; students without a class stay in Unassigned Class.
                       </div>
                     </div>
 
@@ -1020,7 +1041,11 @@ export const BulkStudentImportModal = ({
                                     borderRadius: '4px',
                                   }}
                                 >
-                                  {st.class_name} • {st.section_name}
+                                  {st.class_name
+                                    ? st.section_name
+                                      ? `${st.class_name} • ${st.section_name}`
+                                      : st.class_name
+                                    : 'Unassigned Class'}
                                 </span>
                               </td>
                               <td style={{ padding: '0.5rem 0.75rem', fontWeight: '600' }}>{st.roll_number || '-'}</td>

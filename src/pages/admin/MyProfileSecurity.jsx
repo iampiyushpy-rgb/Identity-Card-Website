@@ -289,12 +289,12 @@ export const MyProfileSecurity = () => {
       <div className="details-grid">
         {/* Profile Info */}
         <div className="glass-card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.85rem' }}>
             <div
               style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '10px',
+                width: '34px',
+                height: '34px',
+                borderRadius: '9px',
                 background: 'rgba(79, 70, 229, 0.2)',
                 display: 'flex',
                 alignItems: 'center',
@@ -303,11 +303,10 @@ export const MyProfileSecurity = () => {
                 flexShrink: 0,
               }}
             >
-              <User size={20} />
+              <User size={17} />
             </div>
             <div>
-              <h3 style={{ fontSize: '1.1rem', fontWeight: '700', color: 'var(--text-primary)' }}>Personal Details</h3>
-              
+              <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--text-primary)' }}>Personal Details</h3>
             </div>
           </div>
 
@@ -517,19 +516,19 @@ export const MyProfileSecurity = () => {
             </div>
 
             <button type="submit" className="btn btn-primary" disabled={savingProfile} style={{ marginTop: '0.5rem', width: '100%' }}>
-              {savingProfile ? 'Saving...' : 'Save Profile Changes'}
+              {savingProfile ? 'Saving...' : 'Save'}
             </button>
           </form>
         </div>
 
         {/* Current Password & Reset Password */}
         <div className="glass-card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.85rem' }}>
             <div
               style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '10px',
+                width: '34px',
+                height: '34px',
+                borderRadius: '9px',
                 background: 'rgba(245, 158, 11, 0.2)',
                 display: 'flex',
                 alignItems: 'center',
@@ -538,13 +537,12 @@ export const MyProfileSecurity = () => {
                 flexShrink: 0,
               }}
             >
-              <KeyRound size={20} />
+              <KeyRound size={17} />
             </div>
             <div>
-              <h3 style={{ fontSize: '1.1rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+              <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--text-primary)' }}>
                 Current Password &amp; Reset
               </h3>
-              
             </div>
           </div>
 
@@ -552,15 +550,15 @@ export const MyProfileSecurity = () => {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))',
-              gap: '0.85rem',
-              marginBottom: '1.25rem',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))',
+              gap: '0.65rem',
+              marginBottom: '0.85rem',
             }}
           >
             {/* Current Username Box */}
             <div
               style={{
-                padding: '0.9rem 1rem',
+                padding: '0.65rem 0.78rem',
                 borderRadius: 'var(--radius-md)',
                 background: 'var(--bg-card-subtle)',
                 border: '1px solid var(--border-color)',
@@ -610,7 +608,7 @@ export const MyProfileSecurity = () => {
             {/* Current Password Box */}
             <div
               style={{
-                padding: '0.9rem 1rem',
+                padding: '0.65rem 0.78rem',
                 borderRadius: 'var(--radius-md)',
                 background: 'var(--bg-card-subtle)',
                 border: '1px solid var(--border-color)',
@@ -682,59 +680,61 @@ export const MyProfileSecurity = () => {
             </div>
           </div>
 
-          <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1.15rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.85rem' }}>
-              <RotateCcw size={16} color="var(--primary)" />
-              <h4 style={{ margin: 0, fontSize: '0.96rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+          <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.8rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.55rem' }}>
+              <RotateCcw size={15} color="var(--primary)" />
+              <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: '700', color: 'var(--text-primary)' }}>
                 Reset Password
               </h4>
             </div>
 
             {pwdSuccess && (
-              <div style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#34d399', padding: '0.75rem 1rem', borderRadius: 'var(--radius-md)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem' }}>
-                <CheckCircle2 size={16} /> {pwdSuccess}
+              <div style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#34d399', padding: '0.6rem 0.85rem', borderRadius: 'var(--radius-md)', marginBottom: '0.7rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem' }}>
+                <CheckCircle2 size={15} /> {pwdSuccess}
               </div>
             )}
             {pwdError && (
-              <div style={{ background: 'rgba(244, 63, 94, 0.15)', color: '#fb7185', padding: '0.75rem 1rem', borderRadius: 'var(--radius-md)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem' }}>
-                <AlertCircle size={16} /> {pwdError}
+              <div style={{ background: 'rgba(244, 63, 94, 0.15)', color: '#fb7185', padding: '0.6rem 0.85rem', borderRadius: 'var(--radius-md)', marginBottom: '0.7rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem' }}>
+                <AlertCircle size={15} /> {pwdError}
               </div>
             )}
 
             <form onSubmit={handleResetPassword}>
-              {RESET_FIELDS.map(({ key, label, placeholder, autoComplete }) => {
-                const isVisible = showResetFields[key];
-                return (
-                  <div className="form-group" key={key}>
-                    <label className="form-label" htmlFor={`reset-${key}`}>{label}</label>
-                    <div style={{ position: 'relative', display: 'flex', alignItems: 'center', width: '100%' }}>
-                      <input
-                        id={`reset-${key}`}
-                        type={isVisible ? 'text' : 'password'}
-                        className="form-control"
-                        style={{ paddingRight: '2.75rem' }}
-                        placeholder={placeholder}
-                        value={resetData[key]}
-                        onChange={(e) => setResetData({ ...resetData, [key]: e.target.value })}
-                        autoComplete={autoComplete}
-                        minLength={6}
-                        required
-                      />
-                      <button
-                        type="button"
-                        onClick={() => toggleResetVisibility(key)}
-                        className="login-password-toggle"
-                        title={isVisible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
-                        aria-label={isVisible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
-                      >
-                        {isVisible ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
+              <div className="form-grid-2">
+                {RESET_FIELDS.map(({ key, label, placeholder, autoComplete }) => {
+                  const isVisible = showResetFields[key];
+                  return (
+                    <div className="form-group" key={key}>
+                      <label className="form-label" htmlFor={`reset-${key}`}>{label}</label>
+                      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', width: '100%' }}>
+                        <input
+                          id={`reset-${key}`}
+                          type={isVisible ? 'text' : 'password'}
+                          className="form-control"
+                          style={{ paddingRight: '2.5rem' }}
+                          placeholder={placeholder}
+                          value={resetData[key]}
+                          onChange={(e) => setResetData({ ...resetData, [key]: e.target.value })}
+                          autoComplete={autoComplete}
+                          minLength={6}
+                          required
+                        />
+                        <button
+                          type="button"
+                          onClick={() => toggleResetVisibility(key)}
+                          className="login-password-toggle"
+                          title={isVisible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+                          aria-label={isVisible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+                        >
+                          {isVisible ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
 
-              <button type="submit" className="btn btn-primary" disabled={savingPassword} style={{ marginTop: '0.5rem', width: '100%' }}>
+              <button type="submit" className="btn btn-primary" disabled={savingPassword} style={{ marginTop: '0.25rem', width: '100%' }}>
                 {savingPassword ? 'Resetting...' : 'Reset Password'}
               </button>
             </form>

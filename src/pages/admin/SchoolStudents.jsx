@@ -7,6 +7,20 @@ import { BulkPhotoImportModal } from '../../components/BulkPhotoImportModal';
 import { Modal } from '../../components/Modal';
 import { PhotoCaptureInput } from '../../components/PhotoCaptureInput';
 import { Pagination } from '../../components/Pagination';
+
+const ALL_CLASSES_ID = '__all__';
+const UNASSIGNED_CLASS_ID = '__unassigned__';
+
+const hasAssignedClass = (student) => {
+  if (student?.current_class || student?.current_class_id) return true;
+  const name = (student?.class_name || '').trim().toLowerCase();
+  return Boolean(name && !['n/a', 'na', 'none', 'unassigned', 'unassigned class', 'unknown'].includes(name));
+};
+
+const isSelectableForBulk = (student) => {
+  const st = (student?.id_card_status || 'pending').toLowerCase();
+  return st === 'approved' || st === 'printed';
+};
 import {
   GraduationCap,
   ArrowLeft,
@@ -35,6 +49,7 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronRight,
+  Trash2,
 } from 'lucide-react';
 
 export const SchoolStudents = () => {
@@ -200,17 +215,30 @@ export const SchoolStudents = () => {
         data.append('extra_fields', JSON.stringify(editExtraFields));
       }
 
+      const targetClassId = editFormData.current_class;
       const updateRes = await adminApi.updateStudent(editStudent.id, data);
       setIsEditModalOpen(false);
       setEditStudent(null);
       setEditPhotoFile(null);
       setEditPhotoRemoved(false);
       if (updateRes?.data?.id) {
-        setStudents((prev) =>
-          prev.map((s) => (s.id === updateRes.data.id ? { ...s, ...updateRes.data } : s))
+        const nextStudents = students.map((s) =>
+          s.id === updateRes.data.id ? { ...s, ...updateRes.data } : s
         );
+        setStudents(nextStudents);
+        if (
+          selectedClassId === UNASSIGNED_CLASS_ID &&
+          !nextStudents.some((s) => !hasAssignedClass(s))
+        ) {
+          setSelectedClassId(String(updateRes.data.current_class || targetClassId || ''));
+          setSelectedSectionId('');
+        }
       } else {
-        fetchSchoolAndStudents();
+        await fetchSchoolAndStudents();
+        if (selectedClassId === UNASSIGNED_CLASS_ID && targetClassId) {
+          setSelectedClassId(String(targetClassId));
+          setSelectedSectionId('');
+        }
       }
     } catch (err) {
       const errData = err.response?.data;
@@ -229,6 +257,32 @@ export const SchoolStudents = () => {
     }
   };
 
+  const handleDeleteStudent = async (student) => {
+    if (!student?.id) return;
+    if (!window.confirm(`Delete student "${student.full_name}"?`)) return;
+    setEditSubmitting(true);
+    setEditFormError('');
+    try {
+      await adminApi.deleteStudent(student.id);
+      const nextStudents = students.filter((s) => s.id !== student.id);
+      setStudents(nextStudents);
+      setSelectedStudentIds((prev) => prev.filter((sid) => sid !== student.id));
+      if (
+        selectedClassId === UNASSIGNED_CLASS_ID &&
+        !nextStudents.some((s) => !hasAssignedClass(s))
+      ) {
+        setSelectedClassId('');
+        setSelectedSectionId('');
+      }
+      setIsEditModalOpen(false);
+      setEditStudent(null);
+    } catch (err) {
+      setEditFormError(err.response?.data?.detail || 'Failed to delete student.');
+    } finally {
+      setEditSubmitting(false);
+    }
+  };
+
   // Class-wise statistics computation
   const classStats = useMemo(() => {
     const statsMap = {};
@@ -240,15 +294,20 @@ export const SchoolStudents = () => {
         name: c.name,
         total: 0,
         pending: 0,
-        approved: 0, // printed or delivered
+        approved: 0, // approved, printed, or delivered
         order: c.order ?? 99,
       };
     });
 
-    // Populate counts from students
+    // Populate counts from students (only create Unassigned Class when needed)
     students.forEach((s) => {
-      const cId = s.current_class || s.current_class_id || (s.class_name ? `class_${s.class_name}` : 'unknown');
-      const cName = s.class_name || (statsMap[cId] ? statsMap[cId].name : 'Unassigned Class');
+      const assigned = hasAssignedClass(s);
+      const cId = !assigned
+        ? UNASSIGNED_CLASS_ID
+        : s.current_class || s.current_class_id || `class_${s.class_name.trim()}`;
+      const cName = !assigned
+        ? 'Unassigned Class'
+        : s.class_name || (statsMap[cId] ? statsMap[cId].name : 'Class');
 
       if (!statsMap[cId]) {
         statsMap[cId] = {
@@ -257,7 +316,7 @@ export const SchoolStudents = () => {
           total: 0,
           pending: 0,
           approved: 0,
-          order: 99,
+          order: !assigned ? 9999 : 99,
         };
       }
 
@@ -288,6 +347,9 @@ export const SchoolStudents = () => {
       s.id_card_status === 'completed'
   ).length;
   const totalPending = totalStudents - totalApproved;
+  const totalPrinted = students.filter((s) =>
+    ['printed', 'delivered', 'completed'].includes((s.id_card_status || '').toLowerCase())
+  ).length;
 
   // Filtered Students List
   const filteredStudents = useMemo(() => {
@@ -302,17 +364,24 @@ export const SchoolStudents = () => {
       }
 
       // Class filter
-      if (selectedClassId) {
-        const studentClassId = String(s.current_class || s.current_class_id || '');
-        const studentClassName = (s.class_name || '').trim().toLowerCase();
-        const targetClass = classes.find((c) => String(c.id) === String(selectedClassId));
-        const targetClassName = targetClass ? targetClass.name.trim().toLowerCase() : '';
+      if (selectedClassId && selectedClassId !== ALL_CLASSES_ID) {
+        if (selectedClassId === UNASSIGNED_CLASS_ID) {
+          if (hasAssignedClass(s)) return false;
+        } else if (String(selectedClassId).startsWith('class_')) {
+          const targetName = String(selectedClassId).slice(6).trim().toLowerCase();
+          if ((s.class_name || '').trim().toLowerCase() !== targetName) return false;
+        } else {
+          const studentClassId = String(s.current_class || s.current_class_id || '');
+          const studentClassName = (s.class_name || '').trim().toLowerCase();
+          const targetClass = classes.find((c) => String(c.id) === String(selectedClassId));
+          const targetClassName = targetClass ? targetClass.name.trim().toLowerCase() : '';
 
-        if (
-          studentClassId !== String(selectedClassId) &&
-          (!targetClassName || studentClassName !== targetClassName)
-        ) {
-          return false;
+          if (
+            studentClassId !== String(selectedClassId) &&
+            (!targetClassName || studentClassName !== targetClassName)
+          ) {
+            return false;
+          }
         }
       }
 
@@ -394,19 +463,20 @@ export const SchoolStudents = () => {
   };
 
   // Bulk Approve / Mark Printed / Deliver (Single API Call)
-  const handleBulkStatus = async (newStatus) => {
-    if (selectedStudentIds.length === 0) return;
+  const handleBulkStatus = async (newStatus, overrideIds = null) => {
+    const targetIds = overrideIds || selectedStudentIds;
+    if (targetIds.length === 0) return;
     try {
       await adminApi.bulkStatusUpdate({
-        student_ids: selectedStudentIds,
+        student_ids: targetIds,
         status: newStatus,
       });
       setStudents((prev) =>
         prev.map((s) =>
-          selectedStudentIds.includes(s.id) ? { ...s, id_card_status: newStatus } : s
+          targetIds.includes(s.id) ? { ...s, id_card_status: newStatus } : s
         )
       );
-      setSelectedStudentIds([]);
+      setSelectedStudentIds((prev) => prev.filter((sid) => !targetIds.includes(sid)));
     } catch (err) {
       console.error('Failed to bulk update status:', err);
       fetchSchoolAndStudents();
@@ -416,7 +486,7 @@ export const SchoolStudents = () => {
   // Mark student(s) printed from IDCardPreviewModal Print flow
   const handleConfirmPrinted = async (itemsToPrint) => {
     const idsToMark = (itemsToPrint || [])
-      .filter((s) => !['delivered', 'completed'].includes(s.id_card_status))
+      .filter((s) => (s.id_card_status || 'pending').toLowerCase() === 'approved')
       .map((s) => s.id);
     if (idsToMark.length > 0) {
       try {
@@ -445,7 +515,47 @@ export const SchoolStudents = () => {
   if (loading && !school) {
     return (
       <div className="school-students-page">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
+        <div className="sticky-page-navbar">
+          <div className="sticky-nav-back-row">
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => navigate(`/admin/schools/${id}`)}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+            >
+              <ArrowLeft size={15} /> Back to School Profile
+            </button>
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => navigate('/admin/schools')}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+            >
+              <Building2 size={15} /> Schools Directory
+            </button>
+          </div>
+          <div className="page-header" style={{ alignItems: 'flex-start' }}>
+            <div>
+              <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <GraduationCap size={28} color="#4f46e5" />
+                <span>Student Details</span>
+              </h1>
+              <p className="page-subtitle">Preparing student roster...</p>
+            </div>
+          </div>
+        </div>
+        <div className="glass-card" style={{ padding: '1.5rem', opacity: 0.72 }}>
+          <div style={{ width: '40%', height: '18px', borderRadius: '6px', background: 'var(--bg-card-subtle)', marginBottom: '0.85rem' }} />
+          <div style={{ width: '100%', height: '48px', borderRadius: '8px', background: 'var(--bg-card-subtle)', marginBottom: '0.65rem' }} />
+          <div style={{ width: '100%', height: '48px', borderRadius: '8px', background: 'var(--bg-card-subtle)' }} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="school-students-page">
+      {/* Sticky Top Navbar: Back Navigation + Student Details Header & Actions */}
+      <div className="sticky-page-navbar">
+        <div className="sticky-nav-back-row">
           <button
             className="btn btn-secondary btn-sm"
             onClick={() => navigate(`/admin/schools/${id}`)}
@@ -461,46 +571,9 @@ export const SchoolStudents = () => {
             <Building2 size={15} /> Schools Directory
           </button>
         </div>
-        <div className="page-header" style={{ alignItems: 'flex-start' }}>
-          <div>
-            <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-              <GraduationCap size={28} color="#4f46e5" />
-              <span>Student Details</span>
-            </h1>
-            <p className="page-subtitle">Preparing student roster...</p>
-          </div>
-        </div>
-        <div className="glass-card" style={{ padding: '1.5rem', opacity: 0.72 }}>
-          <div style={{ width: '40%', height: '18px', borderRadius: '6px', background: 'var(--bg-card-subtle)', marginBottom: '0.85rem' }} />
-          <div style={{ width: '100%', height: '48px', borderRadius: '8px', background: 'var(--bg-card-subtle)', marginBottom: '0.65rem' }} />
-          <div style={{ width: '100%', height: '48px', borderRadius: '8px', background: 'var(--bg-card-subtle)' }} />
-        </div>
-      </div>
-    );
-  }
 
-  return (
-    <div className="school-students-page">
-      {/* Back Navigation Bar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
-        <button
-          className="btn btn-secondary btn-sm"
-          onClick={() => navigate(`/admin/schools/${id}`)}
-          style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
-        >
-          <ArrowLeft size={15} /> Back to School Profile
-        </button>
-        <button
-          className="btn btn-secondary btn-sm"
-          onClick={() => navigate('/admin/schools')}
-          style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
-        >
-          <Building2 size={15} /> Schools Directory
-        </button>
-      </div>
-
-      {/* Page Header */}
-      <div className="page-header" style={{ alignItems: 'flex-start' }}>
+        {/* Page Header */}
+        <div className="page-header" style={{ alignItems: 'center' }}>
         <div>
           <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <GraduationCap size={28} color="#4f46e5" />
@@ -569,19 +642,20 @@ export const SchoolStudents = () => {
           </div>
         </div>
       </div>
+      </div>
 
       {/* =========================================================================
           CLASS-WISE STATUS SUMMARY CARDS (Hidden by default, toggle on click)
           ========================================================================= */}
-      <div className="class-wise-summary-section" style={{ marginBottom: '1.5rem' }}>
+      <div className="class-wise-summary-section" style={{ marginBottom: '0.85rem' }}>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            marginBottom: showClassWiseDetails ? '0.85rem' : 0,
+            marginBottom: showClassWiseDetails ? '0.55rem' : 0,
             flexWrap: 'wrap',
-            gap: '0.5rem',
+            gap: '0.45rem',
           }}
         >
           <button
@@ -630,7 +704,10 @@ export const SchoolStudents = () => {
             {selectedClassId && (
               <button
                 type="button"
-                onClick={() => setSelectedClassId('')}
+                onClick={() => {
+                  setSelectedClassId('');
+                  setSelectedSectionId('');
+                }}
                 className="btn btn-secondary btn-sm"
                 style={{
                   fontSize: '0.72rem',
@@ -644,9 +721,9 @@ export const SchoolStudents = () => {
                   borderColor: 'rgba(var(--primary-rgb, 79, 70, 229), 0.3)',
                   fontWeight: 600,
                 }}
-                title="Clear class filter and view all students"
+                title="Clear selected class"
               >
-                ✕ Show All Classes
+                ✕ Clear Selection
               </button>
             )}
             <span style={{ color: 'var(--text-secondary)' }}>
@@ -654,6 +731,19 @@ export const SchoolStudents = () => {
             </span>
             <span className="badge badge-printed" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
               <CheckCircle2 size={12} /> {totalApproved} Approved
+            </span>
+            <span
+              className="badge"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                background: 'rgba(108, 92, 231, 0.14)',
+                color: '#6C5CE7',
+                border: '1px solid rgba(108, 92, 231, 0.28)',
+              }}
+            >
+              <Printer size={12} /> {totalPrinted} Printed
             </span>
             <span className="badge badge-pending" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
               <Clock size={12} /> {totalPending} Pending
@@ -664,6 +754,40 @@ export const SchoolStudents = () => {
         {/* Class Cards Grid (Shown when Class-Wise Details is clicked) */}
         {showClassWiseDetails && (
           <div className="class-cards-grid">
+            {/* All Students Summary Card */}
+            <div
+              className={`class-status-card ${selectedClassId === ALL_CLASSES_ID ? 'selected-class' : ''}`}
+              onClick={() => {
+                setSelectedClassId(selectedClassId === ALL_CLASSES_ID ? '' : ALL_CLASSES_ID);
+                setSelectedSectionId('');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedClassId(selectedClassId === ALL_CLASSES_ID ? '' : ALL_CLASSES_ID);
+                  setSelectedSectionId('');
+                }
+              }}
+              role="button"
+              tabIndex={0}
+              title="View all students across all classes"
+            >
+              <div className="class-card-top">
+                <span className="class-name-title">All Students</span>
+                <span className="class-total-badge">{totalStudents} Students</span>
+              </div>
+              <div className="class-card-status-row">
+                <div className="class-stat-mini approved">
+                  <span className="stat-num">{totalApproved}</span>
+                  <span className="stat-label">Approved</span>
+                </div>
+                <div className="class-stat-mini pending">
+                  <span className="stat-num">{totalPending}</span>
+                  <span className="stat-label">Pending</span>
+                </div>
+              </div>
+            </div>
+
             {/* Individual Class Breakdown Cards */}
             {classStats.map((cs) => {
               const isSelected = String(selectedClassId) === String(cs.id);
@@ -674,6 +798,13 @@ export const SchoolStudents = () => {
                   onClick={() => {
                     setSelectedClassId(isSelected ? '' : String(cs.id));
                     setSelectedSectionId('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedClassId(isSelected ? '' : String(cs.id));
+                      setSelectedSectionId('');
+                    }
                   }}
                   role="button"
                   tabIndex={0}
@@ -717,8 +848,8 @@ export const SchoolStudents = () => {
         </div>
       ) : (
         <>
-          <div className="glass-card" style={{ padding: '0.9rem 1.15rem', marginBottom: '1.25rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <div className="glass-card" style={{ padding: '0.62rem 0.85rem', marginBottom: '0.85rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
             <Filter size={16} />
             <span style={{ fontWeight: '600' }}>Filters:</span>
@@ -745,7 +876,7 @@ export const SchoolStudents = () => {
             }}
             style={{ minHeight: '38px', fontSize: '0.85rem', flex: '0 1 160px' }}
           >
-            <option value="">All Classes</option>
+            <option value={ALL_CLASSES_ID}>All Students ({totalStudents})</option>
             {classStats.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} ({c.total})
@@ -761,10 +892,17 @@ export const SchoolStudents = () => {
           >
             <option value="">All Sections</option>
             {sections
-              .filter((sec) => !selectedClassId || String(sec.class_level) === String(selectedClassId))
+              .filter(
+                (sec) =>
+                  !selectedClassId ||
+                  selectedClassId === ALL_CLASSES_ID ||
+                  String(sec.class_level) === String(selectedClassId)
+              )
               .map((sec) => (
                 <option key={sec.id} value={sec.id}>
-                  {selectedClassId ? sec.name : `${sec.class_name ? `${sec.class_name} - ` : ''}${sec.name}`}
+                  {selectedClassId && selectedClassId !== ALL_CLASSES_ID
+                    ? sec.name
+                    : `${sec.class_name ? `${sec.class_name} - ` : ''}${sec.name}`}
                 </option>
               ))}
           </select>
@@ -797,45 +935,50 @@ export const SchoolStudents = () => {
               gap: '0.5rem',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.825rem', color: 'var(--text-primary)', fontWeight: '600' }}>
-                {selectedStudentIds.length} students selected
-              </span>
-              {filteredStudents.length > selectedStudentIds.length && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setSelectedStudentIds(filteredStudents.map((s) => s.id))}
-                  style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
-                >
-                  Select all {filteredStudents.length} filtered
-                </button>
-              )}
-            </div>
+            {(() => {
+              const selectableFiltered = filteredStudents.filter(isSelectableForBulk);
+              return (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.825rem', color: 'var(--text-primary)', fontWeight: '600' }}>
+                    {selectedStudentIds.length} students selected
+                  </span>
+                  {selectableFiltered.length > selectedStudentIds.length && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setSelectedStudentIds(selectableFiltered.map((s) => s.id))}
+                      style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
+                    >
+                      Select all {selectableFiltered.length} filtered
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               {(() => {
                 const selectedStudentsList = students.filter((s) => selectedStudentIds.includes(s.id));
-                const hasUnprintedSelected = selectedStudentsList.some(
-                  (s) => !['printed', 'delivered', 'completed'].includes(s.id_card_status)
+                const approvedSelected = selectedStudentsList.filter(
+                  (s) => (s.id_card_status || 'pending').toLowerCase() === 'approved'
                 );
-                const allPrintedSelected =
-                  selectedStudentsList.length > 0 &&
-                  selectedStudentsList.every((s) => s.id_card_status === 'printed');
+                const printedSelected = selectedStudentsList.filter(
+                  (s) => (s.id_card_status || 'pending').toLowerCase() === 'printed'
+                );
                 return (
                   <>
-                    {hasUnprintedSelected && (
+                    {approvedSelected.length > 0 && (
                       <button
                         className="btn btn-primary btn-sm"
-                        onClick={() => setPrintQueue(selectedStudentsList)}
+                        onClick={() => setPrintQueue(approvedSelected)}
                         style={{ fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
                       >
-                        <Printer size={13} /> Printed ({selectedStudentIds.length})
+                        <Printer size={13} /> Printed ({approvedSelected.length})
                       </button>
                     )}
-                    {allPrintedSelected && (
+                    {printedSelected.length > 0 && (
                       <button
                         className="btn btn-sm"
-                        onClick={() => handleBulkStatus('delivered')}
+                        onClick={() => handleBulkStatus('delivered', printedSelected.map((s) => s.id))}
                         style={{
                           fontSize: '0.78rem',
                           display: 'flex',
@@ -847,7 +990,7 @@ export const SchoolStudents = () => {
                           fontWeight: '600'
                         }}
                       >
-                        <Truck size={13} /> Deliver ({selectedStudentIds.length})
+                        <Truck size={13} /> Deliver ({printedSelected.length})
                       </button>
                     )}
                   </>
@@ -871,9 +1014,11 @@ export const SchoolStudents = () => {
       <div ref={listTopRef} />
       {(() => {
         const renderTable = (rows, { allowPageSelect = true } = {}) => {
-          const allRowsSelected = rows.length > 0 && rows.every((s) => selectedStudentIds.includes(s.id));
+          const selectableRows = rows.filter(isSelectableForBulk);
+          const allRowsSelected =
+            selectableRows.length > 0 && selectableRows.every((s) => selectedStudentIds.includes(s.id));
           const toggleRowsSelection = () => {
-            const rowIds = rows.map((s) => s.id);
+            const rowIds = selectableRows.map((s) => s.id);
             if (allRowsSelected) {
               setSelectedStudentIds((prev) => prev.filter((sid) => !rowIds.includes(sid)));
             } else {
@@ -888,14 +1033,16 @@ export const SchoolStudents = () => {
                   <thead>
                     <tr>
                       <th style={{ width: '42px', textAlign: 'center' }}>
-                        <input
-                          type="checkbox"
-                          checked={allowPageSelect ? allRowsSelected : false}
-                          onChange={toggleRowsSelection}
-                          style={{ cursor: 'pointer', transform: 'scale(1.15)' }}
-                          title="Select All Students in This List"
-                          aria-label="Select All Students in This List"
-                        />
+                        {selectableRows.length > 0 && (
+                          <input
+                            type="checkbox"
+                            checked={allowPageSelect ? allRowsSelected : false}
+                            onChange={toggleRowsSelection}
+                            style={{ cursor: 'pointer', transform: 'scale(1.15)' }}
+                            title="Select All Approved / Printed Students"
+                            aria-label="Select All Approved / Printed Students"
+                          />
+                        )}
                       </th>
                       <th>STUDENT INFO</th>
                       <th>CLASS &amp; SEC</th>
@@ -906,7 +1053,8 @@ export const SchoolStudents = () => {
                   </thead>
                   <tbody>
                     {rows.map((student) => {
-                      const isChecked = selectedStudentIds.includes(student.id);
+                      const canSelect = isSelectableForBulk(student);
+                      const isChecked = canSelect && selectedStudentIds.includes(student.id);
                       const isApproved =
                         student.id_card_status === 'printed' ||
                         student.id_card_status === 'delivered' ||
@@ -915,13 +1063,15 @@ export const SchoolStudents = () => {
                       return (
                         <tr key={student.id} style={{ background: isChecked ? 'rgba(79, 70, 229, 0.05)' : undefined }}>
                           <td style={{ textAlign: 'center' }}>
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={() => toggleSelectStudent(student.id)}
-                              style={{ cursor: 'pointer', transform: 'scale(1.15)' }}
-                              aria-label={`Select ${student.full_name}`}
-                            />
+                            {canSelect && (
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleSelectStudent(student.id)}
+                                style={{ cursor: 'pointer', transform: 'scale(1.15)' }}
+                                aria-label={`Select ${student.full_name}`}
+                              />
+                            )}
                           </td>
                           <td>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -930,8 +1080,8 @@ export const SchoolStudents = () => {
                                   src={student.photo}
                                   alt=""
                                   style={{
-                                    width: '38px',
-                                    height: '38px',
+                                    width: '32px',
+                                    height: '32px',
                                     borderRadius: '50%',
                                     objectFit: 'cover',
                                     border: '1.5px solid var(--border-color)',
@@ -941,8 +1091,8 @@ export const SchoolStudents = () => {
                               ) : (
                                 <div
                                   style={{
-                                    width: '38px',
-                                    height: '38px',
+                                    width: '32px',
+                                    height: '32px',
                                     borderRadius: '50%',
                                     background: 'rgba(79, 70, 229, 0.18)',
                                     color: '#818cf8',
@@ -950,7 +1100,7 @@ export const SchoolStudents = () => {
                                     alignItems: 'center',
                                     justifyContent: 'center',
                                     fontWeight: '700',
-                                    fontSize: '0.95rem',
+                                    fontSize: '0.84rem',
                                     flexShrink: 0,
                                   }}
                                 >
@@ -1052,7 +1202,7 @@ export const SchoolStudents = () => {
                                     </>
                                   )}
                                 </button>
-                              ) : (
+                              ) : student.id_card_status === 'approved' ? (
                                 <button
                                   type="button"
                                   className="btn btn-primary btn-sm"
@@ -1070,7 +1220,7 @@ export const SchoolStudents = () => {
                                     </>
                                   )}
                                 </button>
-                              )}
+                              ) : null}
                             </div>
                           </td>
                         </tr>
@@ -1107,24 +1257,26 @@ export const SchoolStudents = () => {
                   />
 
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                        <input
-                          type="checkbox"
-                          checked={selectedStudentIds.includes(student.id)}
-                          onChange={() => toggleSelectStudent(student.id)}
-                          style={{ cursor: 'pointer', transform: 'scale(1.15)' }}
-                        />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.45rem', gap: '0.4rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                        {isSelectableForBulk(student) && (
+                          <input
+                            type="checkbox"
+                            checked={selectedStudentIds.includes(student.id)}
+                            onChange={() => toggleSelectStudent(student.id)}
+                            style={{ cursor: 'pointer', transform: 'scale(1.1)' }}
+                          />
+                        )}
                         {student.photo ? (
                           <img
                             src={student.photo}
                             alt=""
                             style={{
-                              width: '46px',
-                              height: '52px',
+                              width: '36px',
+                              height: '38px',
                               borderRadius: '8px',
                               objectFit: 'cover',
-                              border: '2px solid rgba(79, 70, 229, 0.4)',
+                              border: '1.5px solid rgba(79, 70, 229, 0.4)',
                               boxShadow: '0 2px 6px rgba(0, 0, 0, 0.25)',
                               flexShrink: 0,
                             }}
@@ -1132,8 +1284,8 @@ export const SchoolStudents = () => {
                         ) : (
                           <div
                             style={{
-                              width: '46px',
-                              height: '52px',
+                              width: '36px',
+                              height: '38px',
                               borderRadius: '8px',
                               background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(6, 182, 212, 0.2))',
                               border: '1.5px solid rgba(79, 70, 229, 0.3)',
@@ -1142,32 +1294,32 @@ export const SchoolStudents = () => {
                               alignItems: 'center',
                               justifyContent: 'center',
                               fontWeight: '800',
-                              fontSize: '1.2rem',
+                              fontSize: '0.95rem',
                               flexShrink: 0,
                             }}
                           >
                             {student.first_name?.[0]?.toUpperCase() || 'S'}
                           </div>
                         )}
-                        <div>
-                          <div style={{ fontWeight: '700', fontSize: '0.98rem', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
                             {student.full_name}
                           </div>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
                             <span>Adm:</span>
-                            <span style={{ fontFamily: 'monospace', fontSize: '0.72rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 6px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
+                            <span style={{ fontFamily: 'monospace', fontSize: '0.68rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 5px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
                               {student.admission_number}
                             </span>
                           </div>
                         </div>
                       </div>
-                      <span className={`badge badge-${student.id_card_status || 'pending'}`}>
+                      <span className={`badge badge-${student.id_card_status || 'pending'}`} style={{ flexShrink: 0 }}>
                         <span className={`pulse-dot ${isApproved ? 'active' : ''}`} style={{ width: '5px', height: '5px' }} />
                         <span>{student.id_card_status || 'Pending'}</span>
                       </span>
                     </div>
 
-                    <div style={{ background: 'var(--bg-glass)', borderRadius: 'var(--radius-md)', padding: '0.65rem 0.85rem', marginBottom: '0.85rem', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                    <div style={{ background: 'var(--bg-glass)', borderRadius: 'var(--radius-sm)', padding: '0.42rem 0.6rem', marginBottom: '0.5rem', fontSize: '0.74rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <span style={{ color: 'var(--text-muted)' }}>Class &amp; Section:</span>
                         <strong style={{ color: 'var(--text-primary)' }}>
@@ -1175,17 +1327,17 @@ export const SchoolStudents = () => {
                         </strong>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>Roll Number:</span>
-                        <span style={{ color: 'var(--text-primary)' }}>#{student.roll_number || 'N/A'}</span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>Blood Group:</span>
-                        <strong style={{ color: '#fb7185' }}>{student.blood_group || 'N/A'}</strong>
+                        <span style={{ color: 'var(--text-muted)' }}>Roll • Blood:</span>
+                        <span>
+                          <span style={{ color: 'var(--text-primary)' }}>#{student.roll_number || 'N/A'}</span>
+                          <span style={{ color: 'var(--text-muted)', margin: '0 4px' }}>•</span>
+                          <strong style={{ color: '#fb7185' }}>{student.blood_group || 'N/A'}</strong>
+                        </span>
                       </div>
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: '0.45rem', marginTop: '0.5rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border-subtle)', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.25rem', paddingTop: '0.48rem', borderTop: '1px solid var(--border-subtle)', flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
@@ -1252,7 +1404,7 @@ export const SchoolStudents = () => {
                       >
                         <Truck size={13} /> Deliver
                       </button>
-                    ) : (
+                    ) : student.id_card_status === 'approved' ? (
                       <button
                         className="btn btn-primary btn-sm"
                         onClick={() => setPrintQueue([student])}
@@ -1261,7 +1413,7 @@ export const SchoolStudents = () => {
                       >
                         <Printer size={13} /> Printed
                       </button>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               );
@@ -1643,13 +1795,24 @@ export const SchoolStudents = () => {
             </div>
           )}
 
-          <div className="modal-footer" style={{ background: 'transparent' }}>
-            <button type="button" className="btn btn-secondary" onClick={() => setIsEditModalOpen(false)}>
-              Cancel
+          <div className="modal-footer" style={{ background: 'transparent', justifyContent: 'space-between' }}>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => handleDeleteStudent(editStudent)}
+              disabled={editSubmitting}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+            >
+              <Trash2 size={14} /> Delete
             </button>
-            <button type="submit" className="btn btn-primary" disabled={editSubmitting}>
-              {editSubmitting ? 'Saving Changes...' : 'Save Changes'}
-            </button>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setIsEditModalOpen(false)} disabled={editSubmitting}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={editSubmitting}>
+                {editSubmitting ? 'Saving...' : 'Save'}
+              </button>
+            </div>
           </div>
         </form>
       </Modal>

@@ -59,6 +59,7 @@ export const TemplateCardRenderer = ({
   student,
   school,
   width = 320,
+  height = null,
   overrideMapping = null,
   overrideBackgroundUrl = null,
   overrideSvgContent = '',
@@ -93,7 +94,8 @@ export const TemplateCardRenderer = ({
   }, [rawSvg, student, school, showPlaceholders]);
 
   const aspectRatio = Number(mapping.aspectRatio) || (template?.layout === 'horizontal' ? 1.586 : 0.6538);
-  const cardHeight = Math.round(width / aspectRatio);
+  const cardHeight =
+    height && Number(height) > 0 ? Math.round(Number(height)) : Math.round(width / aspectRatio);
   const fields = Array.isArray(mapping.fields) ? mapping.fields : [];
   const photoBox = mapping.photoBox || null;
 
@@ -194,8 +196,13 @@ export const TemplateCardRenderer = ({
   return (
     <div
       className={className}
-      onClick={() => interactive && onSelectItem?.(null)}
+      onClick={(e) => {
+        if (interactive && e.target === e.currentTarget) {
+          onSelectItem?.(null);
+        }
+      }}
       style={{
+        boxSizing: 'border-box',
         width: `${width}px`,
         height: `${cardHeight}px`,
         minHeight: `${cardHeight}px`,
@@ -206,6 +213,7 @@ export const TemplateCardRenderer = ({
         border: '2px solid #cbd5e1',
         boxShadow: '0 20px 45px rgba(0, 0, 0, 0.35)',
         flexShrink: 0,
+        fontFamily: mapping.fontFamily || 'var(--font-family)',
         userSelect: dragState ? 'none' : 'auto',
       }}
     >
@@ -231,7 +239,7 @@ export const TemplateCardRenderer = ({
             inset: 0,
             width: '100%',
             height: '100%',
-            objectFit: 'contain',
+            objectFit: height ? 'fill' : 'contain',
             pointerEvents: 'none',
             zIndex: 1,
           }}
@@ -241,6 +249,11 @@ export const TemplateCardRenderer = ({
       {/* Student Portrait Photo Slot */}
       {photoBox && (
         <div
+          onClick={(e) => {
+            if (!interactive) return;
+            e.stopPropagation();
+            onSelectItem?.('photoBox');
+          }}
           onPointerDown={(e) => {
             if (!interactive) return;
             e.stopPropagation();
@@ -299,6 +312,7 @@ export const TemplateCardRenderer = ({
 
           {interactive && (
             <div
+              onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => {
                 e.stopPropagation();
                 onSelectItem?.('photoBox');
@@ -334,7 +348,7 @@ export const TemplateCardRenderer = ({
         const displayValue = resolveStudentFieldValue(field.fieldKey, student, school, showPlaceholders);
         if (!displayValue && !interactive) return null;
 
-        const fontSizePx = Math.max(9, Number(((cardHeight * (field.fontSizePct || 2.8)) / 100).toFixed(1)));
+        const fontSizePx = Math.max(4.5, Number(((cardHeight * (field.fontSizePct || 2.8)) / 100).toFixed(1)));
         const isSelected = interactive && selectedId === field.id;
 
         let resolvedValueColor = field.color || '#111827';
@@ -360,6 +374,11 @@ export const TemplateCardRenderer = ({
         return (
           <div
             key={field.id}
+            onClick={(e) => {
+              if (!interactive) return;
+              e.stopPropagation();
+              onSelectItem?.(field.id);
+            }}
             onPointerDown={(e) => {
               if (!interactive) return;
               e.stopPropagation();
@@ -379,11 +398,13 @@ export const TemplateCardRenderer = ({
               top: `${field.yPct}%`,
               maxWidth: `${field.maxWidthPct || 65}%`,
               fontSize: `${fontSizePx}px`,
+              fontFamily: field.fontFamily || mapping.fontFamily || undefined,
               lineHeight: 1.25,
               fontWeight: field.fontWeight || 700,
               color: resolvedValueColor,
               textAlign: field.align || 'left',
-              zIndex: isSelected ? 6 : 4,
+              zIndex: isSelected ? 10 : 4,
+              pointerEvents: interactive ? 'auto' : undefined,
               cursor: interactive ? 'grab' : 'default',
               outline: isSelected
                 ? '1.5px dashed #4f46e5'

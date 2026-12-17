@@ -395,13 +395,13 @@ export const ClassSection = () => {
       )}
 
       {/* Active Academic Sessions Bar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: '600' }}>Academic Sessions:</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+        <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: '600' }}>Academic Sessions:</span>
         {sessions.map((ses) => (
           <span
             key={ses.id}
             className={`badge ${ses.is_active ? 'badge-role' : ''}`}
-            style={{ padding: '0.3rem 0.75rem', fontSize: '0.8rem' }}
+            style={{ padding: '0.22rem 0.6rem', fontSize: '0.74rem' }}
           >
             {ses.name} {ses.is_active ? '• Active' : ''}
           </span>
@@ -409,7 +409,7 @@ export const ClassSection = () => {
       </div>
 
       {/* Academic Classes Overview Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 160px), 1fr))', gap: '0.6rem', marginBottom: '0.85rem' }}>
         {classes.map((c) => {
           const isSelected = String(selectedClassFilter) === String(c.id);
           const classSecCount = c.sections?.length || sections.filter((s) => String(s.class_level) === String(c.id)).length;
@@ -419,7 +419,7 @@ export const ClassSection = () => {
               className="glass-card"
               onClick={() => setSelectedClassFilter(isSelected ? '' : String(c.id))}
               style={{
-                padding: '1rem',
+                padding: '0.65rem 0.8rem',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
@@ -432,20 +432,20 @@ export const ClassSection = () => {
             >
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <div style={{ fontWeight: '700', color: 'var(--text-primary)', fontSize: '1rem' }}>{c.name}</div>
+                  <div style={{ fontWeight: '700', color: 'var(--text-primary)', fontSize: '0.9rem' }}>{c.name}</div>
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleOpenEditClass(c);
                     }}
-                    style={{ color: 'var(--text-secondary)', padding: '0.2rem', cursor: 'pointer', background: 'none', border: 'none' }}
+                    style={{ color: 'var(--text-secondary)', padding: '0.15rem', cursor: 'pointer', background: 'none', border: 'none' }}
                     title="Edit Class Name"
                   >
-                    <Edit2 size={14} />
+                    <Edit2 size={13} />
                   </button>
                 </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+                <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
                   {classSecCount} Sections • {c.student_count || 0} Students
                 </div>
               </div>
@@ -488,12 +488,12 @@ export const ClassSection = () => {
             No classes or sections found. Add a class to get started.
           </div>
         ) : (
-          <div className="glass-card" style={{ textAlign: 'center', padding: '2.25rem 1.5rem', color: 'var(--text-secondary)' }}>
-            <Layers size={34} style={{ margin: '0 auto 0.65rem', color: 'var(--primary, #6C5CE7)', opacity: 0.75 }} />
-            <div style={{ fontWeight: '700', fontSize: '0.98rem', color: 'var(--text-primary)', marginBottom: '0.3rem' }}>
+          <div className="glass-card" style={{ textAlign: 'center', padding: '1.35rem 1rem', color: 'var(--text-secondary)' }}>
+            <Layers size={26} style={{ margin: '0 auto 0.4rem', color: 'var(--primary, #6C5CE7)', opacity: 0.75 }} />
+            <div style={{ fontWeight: '700', fontSize: '0.92rem', color: 'var(--text-primary)', marginBottom: '0.2rem' }}>
               Select a Class Above
             </div>
-            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+            <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-muted)' }}>
               Click any class card above to view and manage its class &amp; section details.
             </p>
           </div>
@@ -731,7 +731,7 @@ export const ClassSection = () => {
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary" disabled={submitting}>
-                {submitting ? 'Saving...' : 'Save Changes'}
+                {submitting ? 'Saving...' : 'Save'}
               </button>
             </div>
           </div>
@@ -782,7 +782,7 @@ export const ClassSection = () => {
               Cancel
             </button>
             <button type="submit" className="btn btn-primary">
-              Save Class
+              Save
             </button>
           </div>
         </form>
@@ -856,7 +856,7 @@ export const ClassSection = () => {
               Cancel
             </button>
             <button type="submit" className="btn btn-primary">
-              Save Section
+              Save
             </button>
           </div>
         </form>

@@ -33,6 +33,11 @@ import {
 
 const ITEMS_PER_PAGE = 30;
 
+const isSelectableForBulk = (teacher) => {
+  const st = (teacher?.id_card_status || 'pending').toLowerCase();
+  return st === 'approved' || st === 'printed';
+};
+
 const emptyTeacherForm = {
   first_name: '',
   last_name: '',
@@ -204,6 +209,13 @@ export const SchoolTeachers = () => {
     () => teachers.filter((t) => (t.id_card_status || 'pending') === 'pending').length,
     [teachers]
   );
+  const totalPrinted = useMemo(
+    () =>
+      teachers.filter((t) =>
+        ['printed', 'delivered', 'completed'].includes((t.id_card_status || '').toLowerCase())
+      ).length,
+    [teachers]
+  );
 
   // Filtered Teachers
   const filteredTeachers = useMemo(() => {
@@ -274,19 +286,20 @@ export const SchoolTeachers = () => {
     }
   };
 
-  const handleBulkStatus = async (newStatus) => {
-    if (selectedTeacherIds.length === 0) return;
+  const handleBulkStatus = async (newStatus, overrideIds = null) => {
+    const targetIds = overrideIds || selectedTeacherIds;
+    if (targetIds.length === 0) return;
     try {
       await adminApi.bulkTeacherStatusUpdate({
-        teacher_ids: selectedTeacherIds,
+        teacher_ids: targetIds,
         status: newStatus,
       });
       setTeachers((prev) =>
         prev.map((t) =>
-          selectedTeacherIds.includes(t.id) ? { ...t, id_card_status: newStatus } : t
+          targetIds.includes(t.id) ? { ...t, id_card_status: newStatus } : t
         )
       );
-      setSelectedTeacherIds([]);
+      setSelectedTeacherIds((prev) => prev.filter((tid) => !targetIds.includes(tid)));
     } catch (err) {
       console.error('Failed to bulk update teacher card statuses:', err);
       fetchSchoolAndTeachers();
@@ -295,7 +308,7 @@ export const SchoolTeachers = () => {
 
   const handleConfirmPrinted = async (itemsToPrint) => {
     const idsToMark = (itemsToPrint || [])
-      .filter((t) => !['delivered', 'completed'].includes(t.id_card_status))
+      .filter((t) => (t.id_card_status || 'pending').toLowerCase() === 'approved')
       .map((t) => t.id);
     if (idsToMark.length > 0) {
       try {
@@ -552,7 +565,46 @@ export const SchoolTeachers = () => {
   if (loading && !school) {
     return (
       <div className="school-students-page">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
+        <div className="sticky-page-navbar">
+          <div className="sticky-nav-back-row">
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => navigate(`/admin/schools/${id}`)}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+            >
+              <ArrowLeft size={15} /> Back to School Profile
+            </button>
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => navigate('/admin/schools')}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+            >
+              <Building2 size={15} /> Schools Directory
+            </button>
+          </div>
+          <div className="page-header" style={{ alignItems: 'flex-start' }}>
+            <div>
+              <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <UserCheck size={28} color="#10b981" />
+                <span>Teacher Details</span>
+              </h1>
+              <p className="page-subtitle">Preparing faculty teachers roster...</p>
+            </div>
+          </div>
+        </div>
+        <div className="glass-card" style={{ padding: '1.5rem', opacity: 0.72 }}>
+          <div style={{ width: '40%', height: '18px', borderRadius: '6px', background: 'var(--bg-card-subtle)', marginBottom: '0.85rem' }} />
+          <div style={{ width: '100%', height: '48px', borderRadius: '8px', background: 'var(--bg-card-subtle)' }} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="school-students-page">
+      {/* Sticky Top Navbar: Back Navigation + Teacher Details Header & Actions */}
+      <div className="sticky-page-navbar">
+        <div className="sticky-nav-back-row">
           <button
             className="btn btn-secondary btn-sm"
             onClick={() => navigate(`/admin/schools/${id}`)}
@@ -568,45 +620,9 @@ export const SchoolTeachers = () => {
             <Building2 size={15} /> Schools Directory
           </button>
         </div>
-        <div className="page-header" style={{ alignItems: 'flex-start' }}>
-          <div>
-            <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-              <UserCheck size={28} color="#10b981" />
-              <span>Teacher Details</span>
-            </h1>
-            <p className="page-subtitle">Preparing faculty teachers roster...</p>
-          </div>
-        </div>
-        <div className="glass-card" style={{ padding: '1.5rem', opacity: 0.72 }}>
-          <div style={{ width: '40%', height: '18px', borderRadius: '6px', background: 'var(--bg-card-subtle)', marginBottom: '0.85rem' }} />
-          <div style={{ width: '100%', height: '48px', borderRadius: '8px', background: 'var(--bg-card-subtle)' }} />
-        </div>
-      </div>
-    );
-  }
 
-  return (
-    <div className="school-students-page">
-      {/* Back Navigation Bar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
-        <button
-          className="btn btn-secondary btn-sm"
-          onClick={() => navigate(`/admin/schools/${id}`)}
-          style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
-        >
-          <ArrowLeft size={15} /> Back to School Profile
-        </button>
-        <button
-          className="btn btn-secondary btn-sm"
-          onClick={() => navigate('/admin/schools')}
-          style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
-        >
-          <Building2 size={15} /> Schools Directory
-        </button>
-      </div>
-
-      {/* Page Header */}
-      <div className="page-header" style={{ alignItems: 'flex-start' }}>
+        {/* Page Header */}
+        <div className="page-header" style={{ alignItems: 'center' }}>
         <div>
           <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <UserCheck size={28} color="#10b981" />
@@ -707,17 +723,18 @@ export const SchoolTeachers = () => {
           </div>
         </div>
       </div>
+      </div>
 
       {/* Collapsible Designation-Wise Summary Strip */}
-      <div className="class-wise-summary-section" style={{ marginBottom: '1.5rem' }}>
+      <div className="class-wise-summary-section" style={{ marginBottom: '0.85rem' }}>
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            marginBottom: showDesignationSummary ? '0.85rem' : 0,
+            marginBottom: showDesignationSummary ? '0.55rem' : 0,
             flexWrap: 'wrap',
-            gap: '0.5rem',
+            gap: '0.45rem',
           }}
         >
           <button
@@ -785,6 +802,19 @@ export const SchoolTeachers = () => {
             <span className="badge badge-printed" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
               <CheckCircle2 size={12} /> {totalApproved} Approved
             </span>
+            <span
+              className="badge"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                background: 'rgba(108, 92, 231, 0.14)',
+                color: '#6C5CE7',
+                border: '1px solid rgba(108, 92, 231, 0.28)',
+              }}
+            >
+              <Printer size={12} /> {totalPrinted} Printed
+            </span>
             <span className="badge badge-pending" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
               <Clock size={12} /> {totalPending} Pending
             </span>
@@ -825,8 +855,8 @@ export const SchoolTeachers = () => {
       </div>
 
       {/* Filters & Search Bar */}
-      <div className="glass-card" style={{ padding: '0.9rem 1.15rem', marginBottom: '1.25rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+      <div className="glass-card" style={{ padding: '0.62rem 0.85rem', marginBottom: '0.85rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
             <Filter size={16} />
             <span style={{ fontWeight: '600' }}>Filters:</span>
@@ -917,45 +947,50 @@ export const SchoolTeachers = () => {
               gap: '0.5rem',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.825rem', color: 'var(--text-primary)', fontWeight: '600' }}>
-                {selectedTeacherIds.length} teachers selected
-              </span>
-              {filteredTeachers.length > selectedTeacherIds.length && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setSelectedTeacherIds(filteredTeachers.map((t) => t.id))}
-                  style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
-                >
-                  Select all {filteredTeachers.length} filtered
-                </button>
-              )}
-            </div>
+            {(() => {
+              const selectableFiltered = filteredTeachers.filter(isSelectableForBulk);
+              return (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.825rem', color: 'var(--text-primary)', fontWeight: '600' }}>
+                    {selectedTeacherIds.length} teachers selected
+                  </span>
+                  {selectableFiltered.length > selectedTeacherIds.length && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setSelectedTeacherIds(selectableFiltered.map((t) => t.id))}
+                      style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
+                    >
+                      Select all {selectableFiltered.length} filtered
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               {(() => {
                 const selectedTeachersList = teachers.filter((t) => selectedTeacherIds.includes(t.id));
-                const hasUnprintedSelected = selectedTeachersList.some(
-                  (t) => !['printed', 'delivered', 'completed'].includes(t.id_card_status)
+                const approvedSelected = selectedTeachersList.filter(
+                  (t) => (t.id_card_status || 'pending').toLowerCase() === 'approved'
                 );
-                const allPrintedSelected =
-                  selectedTeachersList.length > 0 &&
-                  selectedTeachersList.every((t) => t.id_card_status === 'printed');
+                const printedSelected = selectedTeachersList.filter(
+                  (t) => (t.id_card_status || 'pending').toLowerCase() === 'printed'
+                );
                 return (
                   <>
-                    {hasUnprintedSelected && (
+                    {approvedSelected.length > 0 && (
                       <button
                         className="btn btn-primary btn-sm"
-                        onClick={() => setPrintQueue(selectedTeachersList)}
+                        onClick={() => setPrintQueue(approvedSelected)}
                         style={{ fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
                       >
-                        <Printer size={13} /> Printed ({selectedTeacherIds.length})
+                        <Printer size={13} /> Printed ({approvedSelected.length})
                       </button>
                     )}
-                    {allPrintedSelected && (
+                    {printedSelected.length > 0 && (
                       <button
                         className="btn btn-sm"
-                        onClick={() => handleBulkStatus('delivered')}
+                        onClick={() => handleBulkStatus('delivered', printedSelected.map((t) => t.id))}
                         style={{
                           fontSize: '0.78rem',
                           display: 'flex',
@@ -967,7 +1002,7 @@ export const SchoolTeachers = () => {
                           fontWeight: '600',
                         }}
                       >
-                        <Truck size={13} /> Deliver ({selectedTeacherIds.length})
+                        <Truck size={13} /> Deliver ({printedSelected.length})
                       </button>
                     )}
                   </>
@@ -989,9 +1024,11 @@ export const SchoolTeachers = () => {
       <div ref={listTopRef} />
       {(() => {
         const renderTable = (rows, { allowPageSelect = true } = {}) => {
-          const allRowsSelected = rows.length > 0 && rows.every((t) => selectedTeacherIds.includes(t.id));
+          const selectableRows = rows.filter(isSelectableForBulk);
+          const allRowsSelected =
+            selectableRows.length > 0 && selectableRows.every((t) => selectedTeacherIds.includes(t.id));
           const toggleRowsSelection = () => {
-            const rowIds = rows.map((t) => t.id);
+            const rowIds = selectableRows.map((t) => t.id);
             if (allRowsSelected) {
               setSelectedTeacherIds((prev) => prev.filter((tid) => !rowIds.includes(tid)));
             } else {
@@ -1006,13 +1043,16 @@ export const SchoolTeachers = () => {
                   <thead>
                     <tr>
                       <th style={{ width: '42px', textAlign: 'center' }}>
-                        <input
-                          type="checkbox"
-                          checked={allowPageSelect ? allRowsSelected : false}
-                          onChange={toggleRowsSelection}
-                          style={{ cursor: 'pointer', transform: 'scale(1.15)' }}
-                          aria-label="Select All Teachers"
-                        />
+                        {selectableRows.length > 0 && (
+                          <input
+                            type="checkbox"
+                            checked={allowPageSelect ? allRowsSelected : false}
+                            onChange={toggleRowsSelection}
+                            style={{ cursor: 'pointer', transform: 'scale(1.15)' }}
+                            title="Select All Approved / Printed Teachers"
+                            aria-label="Select All Approved / Printed Teachers"
+                          />
+                        )}
                       </th>
                       <th>TEACHER INFO</th>
                       <th>DESIGNATION</th>
@@ -1023,7 +1063,8 @@ export const SchoolTeachers = () => {
                   </thead>
                   <tbody>
                     {rows.map((teacher) => {
-                      const isChecked = selectedTeacherIds.includes(teacher.id);
+                      const canSelect = isSelectableForBulk(teacher);
+                      const isChecked = canSelect && selectedTeacherIds.includes(teacher.id);
                       const isApproved =
                         teacher.id_card_status === 'printed' ||
                         teacher.id_card_status === 'delivered' ||
@@ -1036,13 +1077,15 @@ export const SchoolTeachers = () => {
                       return (
                         <tr key={teacher.id} style={{ background: isChecked ? 'rgba(79, 70, 229, 0.05)' : undefined }}>
                           <td style={{ textAlign: 'center' }}>
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={() => toggleSelectTeacher(teacher.id)}
-                              style={{ cursor: 'pointer', transform: 'scale(1.15)' }}
-                              aria-label={`Select ${fullName}`}
-                            />
+                            {canSelect && (
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleSelectTeacher(teacher.id)}
+                                style={{ cursor: 'pointer', transform: 'scale(1.15)' }}
+                                aria-label={`Select ${fullName}`}
+                              />
+                            )}
                           </td>
                           <td>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -1051,8 +1094,8 @@ export const SchoolTeachers = () => {
                                   src={teacher.photo}
                                   alt=""
                                   style={{
-                                    width: '38px',
-                                    height: '38px',
+                                    width: '32px',
+                                    height: '32px',
                                     borderRadius: '50%',
                                     objectFit: 'cover',
                                     border: '1.5px solid var(--border-color)',
@@ -1062,8 +1105,8 @@ export const SchoolTeachers = () => {
                               ) : (
                                 <div
                                   style={{
-                                    width: '38px',
-                                    height: '38px',
+                                    width: '32px',
+                                    height: '32px',
                                     borderRadius: '50%',
                                     background: 'rgba(16, 185, 129, 0.16)',
                                     color: '#10b981',
@@ -1071,7 +1114,7 @@ export const SchoolTeachers = () => {
                                     alignItems: 'center',
                                     justifyContent: 'center',
                                     fontWeight: '700',
-                                    fontSize: '0.95rem',
+                                    fontSize: '0.84rem',
                                     flexShrink: 0,
                                   }}
                                 >
@@ -1174,7 +1217,7 @@ export const SchoolTeachers = () => {
                                     </>
                                   )}
                                 </button>
-                              ) : (
+                              ) : teacher.id_card_status === 'approved' ? (
                                 <button
                                   type="button"
                                   className="btn btn-primary btn-sm"
@@ -1191,7 +1234,7 @@ export const SchoolTeachers = () => {
                                     </>
                                   )}
                                 </button>
-                              )}
+                              ) : null}
                             </div>
                           </td>
                         </tr>
@@ -1232,24 +1275,26 @@ export const SchoolTeachers = () => {
                   />
 
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                        <input
-                          type="checkbox"
-                          checked={selectedTeacherIds.includes(teacher.id)}
-                          onChange={() => toggleSelectTeacher(teacher.id)}
-                          style={{ cursor: 'pointer', transform: 'scale(1.15)' }}
-                        />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.45rem', gap: '0.4rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                        {isSelectableForBulk(teacher) && (
+                          <input
+                            type="checkbox"
+                            checked={selectedTeacherIds.includes(teacher.id)}
+                            onChange={() => toggleSelectTeacher(teacher.id)}
+                            style={{ cursor: 'pointer', transform: 'scale(1.1)' }}
+                          />
+                        )}
                         {teacher.photo ? (
                           <img
                             src={teacher.photo}
                             alt=""
                             style={{
-                              width: '46px',
-                              height: '52px',
+                              width: '36px',
+                              height: '38px',
                               borderRadius: '8px',
                               objectFit: 'cover',
-                              border: '2px solid rgba(16, 185, 129, 0.4)',
+                              border: '1.5px solid rgba(16, 185, 129, 0.4)',
                               boxShadow: '0 2px 6px rgba(0, 0, 0, 0.25)',
                               flexShrink: 0,
                             }}
@@ -1257,8 +1302,8 @@ export const SchoolTeachers = () => {
                         ) : (
                           <div
                             style={{
-                              width: '46px',
-                              height: '52px',
+                              width: '36px',
+                              height: '38px',
                               borderRadius: '8px',
                               background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(6, 182, 212, 0.2))',
                               border: '1.5px solid rgba(16, 185, 129, 0.3)',
@@ -1267,43 +1312,43 @@ export const SchoolTeachers = () => {
                               alignItems: 'center',
                               justifyContent: 'center',
                               fontWeight: '800',
-                              fontSize: '1.2rem',
+                              fontSize: '0.95rem',
                               flexShrink: 0,
                             }}
                           >
                             {fullName?.[0]?.toUpperCase() || 'T'}
                           </div>
                         )}
-                        <div>
-                          <div style={{ fontWeight: '700', fontSize: '0.98rem', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
                             {fullName}
                           </div>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
                             <span>Emp ID:</span>
-                            <span style={{ fontFamily: 'monospace', fontSize: '0.72rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 6px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
+                            <span style={{ fontFamily: 'monospace', fontSize: '0.68rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 5px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
                               {teacher.employee_id}
                             </span>
                           </div>
                         </div>
                       </div>
-                      <span className={`badge badge-${teacher.id_card_status || 'pending'}`}>
+                      <span className={`badge badge-${teacher.id_card_status || 'pending'}`} style={{ flexShrink: 0 }}>
                         <span className={`pulse-dot ${isApproved ? 'active' : ''}`} style={{ width: '5px', height: '5px' }} />
                         <span>{teacher.id_card_status || 'Pending'}</span>
                       </span>
                     </div>
 
-                    <div style={{ background: 'var(--bg-glass)', borderRadius: 'var(--radius-md)', padding: '0.65rem 0.85rem', marginBottom: '0.85rem', fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                    <div style={{ background: 'var(--bg-glass)', borderRadius: 'var(--radius-sm)', padding: '0.42rem 0.6rem', marginBottom: '0.5rem', fontSize: '0.74rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <span style={{ color: 'var(--text-muted)' }}>Designation:</span>
                         <strong style={{ color: 'var(--text-primary)' }}>{teacher.designation || 'Teacher'}</strong>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>Phone:</span>
-                        <span style={{ color: 'var(--text-primary)' }}>{teacher.phone || 'N/A'}</span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>Blood Group:</span>
-                        <strong style={{ color: '#e11d48' }}>{teacher.blood_group || 'N/A'}</strong>
+                        <span style={{ color: 'var(--text-muted)' }}>Phone • Blood:</span>
+                        <span>
+                          <span style={{ color: 'var(--text-primary)' }}>{teacher.phone || 'N/A'}</span>
+                          <span style={{ color: 'var(--text-muted)', margin: '0 4px' }}>•</span>
+                          <strong style={{ color: '#e11d48' }}>{teacher.blood_group || 'N/A'}</strong>
+                        </span>
                       </div>
                       {teacher.qualification && (
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -1369,7 +1414,7 @@ export const SchoolTeachers = () => {
                       >
                         <Truck size={13} /> Deliver
                       </button>
-                    ) : (
+                    ) : teacher.id_card_status === 'approved' ? (
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
@@ -1379,7 +1424,7 @@ export const SchoolTeachers = () => {
                       >
                         <Printer size={13} /> Printed
                       </button>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               );
