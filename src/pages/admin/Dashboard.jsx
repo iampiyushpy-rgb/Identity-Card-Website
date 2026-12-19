@@ -17,8 +17,45 @@ import {
   VolumeX,
   Check,
   GraduationCap,
+  Users,
+  Printer,
+  Clock,
+  Wallet,
+  ShieldCheck,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+
+const formatCurrency = (val) => {
+  const num = Number(val) || 0;
+  const rounded = Math.round(num * 100) / 100;
+  return rounded.toLocaleString('en-IN', {
+    minimumFractionDigits: Number.isInteger(rounded) ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+};
+
+const DEFAULT_STUDENT_COUNTS = {
+  pending: 0,
+  approved: 0,
+  printed: 0,
+  delivered: 0,
+  completed: 0,
+};
+
+const DEFAULT_TEACHER_COUNTS = {
+  pending: 0,
+  approved: 0,
+  printed: 0,
+  delivered: 0,
+};
+
+const PIPELINE_STAGES = [
+  { key: 'pending', label: 'Pending', color: '#f59e0b' },
+  { key: 'approved', label: 'Approved', color: '#00BFA6' },
+  { key: 'printed', label: 'Printed', color: '#6C5CE7' },
+  { key: 'delivered', label: 'Delivered', color: '#06b6d4' },
+  { key: 'completed', label: 'Completed', color: '#10b981' },
+];
 
 const SOUND_PREF_KEY = 'techravisha_admin_notif_sound';
 const ACK_MAP_KEY = 'techravisha_admin_approved_notif_ack';
@@ -94,9 +131,19 @@ export const AdminDashboard = () => {
   const [stats, setStats] = useState({
     total_schools: 0,
     active_schools: 0,
+    inactive_schools: 0,
     total_students: 0,
     total_teachers: 0,
     total_revenue: 0,
+    regular_revenue: 0,
+    advance_revenue: 0,
+    total_billed: 0,
+    pending_dues: 0,
+    advance_credit: 0,
+    pending_payments_amount: 0,
+    pending_payments_count: 0,
+    student_status_counts: DEFAULT_STUDENT_COUNTS,
+    teacher_status_counts: DEFAULT_TEACHER_COUNTS,
     approved_schools: [],
   });
   const [loading, setLoading] = useState(true);
@@ -139,9 +186,25 @@ export const AdminDashboard = () => {
         setStats({
           total_schools: data.total_schools || 0,
           active_schools: data.active_schools || 0,
+          inactive_schools: data.inactive_schools || 0,
           total_students: data.total_students || 0,
           total_teachers: data.total_teachers || 0,
           total_revenue: data.total_revenue || 0,
+          regular_revenue: data.regular_revenue || 0,
+          advance_revenue: data.advance_revenue || 0,
+          total_billed: data.total_billed || 0,
+          pending_dues: data.pending_dues || 0,
+          advance_credit: data.advance_credit || 0,
+          pending_payments_amount: data.pending_payments_amount || 0,
+          pending_payments_count: data.pending_payments_count || 0,
+          student_status_counts: {
+            ...DEFAULT_STUDENT_COUNTS,
+            ...(data.student_status_counts || {}),
+          },
+          teacher_status_counts: {
+            ...DEFAULT_TEACHER_COUNTS,
+            ...(data.teacher_status_counts || {}),
+          },
           approved_schools: approvedList,
         });
 
@@ -286,36 +349,111 @@ export const AdminDashboard = () => {
     },
   ];
 
+  const stuCounts = stats.student_status_counts || DEFAULT_STUDENT_COUNTS;
+  const tchCounts = stats.teacher_status_counts || DEFAULT_TEACHER_COUNTS;
+  const totalReadyToPrint = (stuCounts.approved || 0) + (tchCounts.approved || 0);
+  const totalAwaitingDelivery = (stuCounts.printed || 0) + (tchCounts.printed || 0);
+  const totalCardsIssued =
+    (stuCounts.printed || 0) +
+    (stuCounts.delivered || 0) +
+    (stuCounts.completed || 0) +
+    (tchCounts.printed || 0) +
+    (tchCounts.delivered || 0);
+
+  const renderPipelineRow = (label, icon, total, countsObj, stages) => {
+    const safeTotal = Math.max(total, 1);
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+            {icon}
+            <span>{label}</span>
+          </span>
+          <span style={{ fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-secondary)' }}>
+            {total.toLocaleString('en-IN')} Total
+          </span>
+        </div>
+        <div className="admin-pipeline-track" title={`${label} status distribution`}>
+          {stages.map((stage) => {
+            const count = countsObj[stage.key] || 0;
+            if (!count || !total) return null;
+            const pct = (count / safeTotal) * 100;
+            return (
+              <div
+                key={stage.key}
+                style={{
+                  width: `${pct}%`,
+                  background: stage.color,
+                  minWidth: '4px',
+                  transition: 'width 0.35s ease',
+                }}
+                title={`${stage.label}: ${count}`}
+              />
+            );
+          })}
+        </div>
+        <div className="admin-pipeline-pills">
+          {stages.map((stage) => {
+            const count = countsObj[stage.key] || 0;
+            return (
+              <span key={stage.key} className="admin-stage-pill">
+                <span
+                  style={{
+                    width: '7px',
+                    height: '7px',
+                    borderRadius: '50%',
+                    background: stage.color,
+                    flexShrink: 0,
+                  }}
+                />
+                <span style={{ color: 'var(--text-secondary)', fontWeight: '500' }}>{stage.label}:</span>
+                <strong>{count.toLocaleString('en-IN')}</strong>
+              </span>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div>
       <div className="page-header">
         <div>
           <h1 className="page-title">
-            <Building2 size={28} color="var(--primary, #6C5CE7)" /> Super Admin Overview
+            <Building2 size={26} color="var(--primary, #6C5CE7)" /> Super Admin Overview
           </h1>
         </div>
-        <div>
-          <button className="btn btn-primary" onClick={() => navigate('/admin/schools?add=true')}>
-            <Plus size={16} /> Register School
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/admin/payments')}>
+            <CreditCard size={14} /> Payments
+          </button>
+          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/admin/schools')}>
+            <Building2 size={14} /> Schools
+          </button>
+          <button className="btn btn-primary btn-sm" onClick={() => navigate('/admin/schools?add=true')}>
+            <Plus size={15} /> Register School
           </button>
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="stats-grid">
+      {/* Primary KPI Cards */}
+      <div className="stats-grid compact-stats-grid">
         <StatsCard
           title="Total Schools"
-          value={stats.total_schools}
+          value={stats.total_schools.toLocaleString('en-IN')}
           icon={Building2}
           color="#6C5CE7"
-          trend={`${stats.active_schools} Active Institutions`}
+          trend={`${stats.active_schools} Active • ${stats.inactive_schools} Inactive`}
+          onClick={() => navigate('/admin/schools')}
         />
         <StatsCard
-          title="Platform Revenue"
-          value={`₹${stats.total_revenue.toLocaleString('en-IN')}`}
-          icon={CreditCard}
-          color="#00BFA6"
-          trend="Completed payments"
+          title="Revenue & Dues"
+          value={`₹${formatCurrency(stats.total_revenue)}`}
+          icon={Wallet}
+          color="#10b981"
+          trend={`Due: ₹${formatCurrency(stats.pending_dues)}`}
+          onClick={() => navigate('/admin/payments')}
         />
       </div>
 
@@ -463,6 +601,144 @@ export const AdminDashboard = () => {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Platform ID Card Pipeline + Billing & Operations Snapshot */}
+      <div className="admin-ops-grid">
+        {/* Left: ID Card Production Pipeline */}
+        <div className="glass-card" style={{ padding: '0.9rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Printer size={17} color="var(--primary, #6C5CE7)" />
+              <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+                ID Card Production Pipeline
+              </h3>
+            </div>
+            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <span className="badge badge-approved" style={{ fontSize: '0.7rem' }}>
+                {totalReadyToPrint} Ready to Print
+              </span>
+              <span className="badge badge-printed" style={{ fontSize: '0.7rem' }}>
+                {totalAwaitingDelivery} Awaiting Delivery
+              </span>
+            </div>
+          </div>
+
+          {renderPipelineRow(
+            'Students ID Cards',
+            <GraduationCap size={15} color="#00BFA6" />,
+            stats.total_students,
+            stuCounts,
+            PIPELINE_STAGES
+          )}
+
+          <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '0.75rem' }}>
+            {renderPipelineRow(
+              'Teachers ID Cards',
+              <Users size={15} color="#06b6d4" />,
+              stats.total_teachers,
+              tchCounts,
+              PIPELINE_STAGES.filter((s) => s.key !== 'completed')
+            )}
+          </div>
+        </div>
+
+        {/* Right: Billing & Operations Snapshot */}
+        <div className="glass-card" style={{ padding: '0.9rem 1rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '0.8rem' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.65rem', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <CreditCard size={17} color="#00BFA6" />
+                <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+                  Billing &amp; Dispatch Summary
+                </h3>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => navigate('/admin/payments')}
+                style={{ fontSize: '0.72rem' }}
+              >
+                Ledger <ArrowUpRight size={12} />
+              </button>
+            </div>
+
+            <div className="admin-billing-mini-grid">
+              <div className="admin-billing-mini-box">
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Total Card Billed</div>
+                <div style={{ fontSize: '1.05rem', fontWeight: '700', color: 'var(--text-primary)', marginTop: '0.12rem' }}>
+                  ₹{formatCurrency(stats.total_billed)}
+                </div>
+                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: '0.12rem' }}>
+                  {totalCardsIssued.toLocaleString('en-IN')} Cards Printed/Issued
+                </div>
+              </div>
+
+              <div className="admin-billing-mini-box">
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Pending School Dues</div>
+                <div
+                  style={{
+                    fontSize: '1.05rem',
+                    fontWeight: '700',
+                    color: stats.pending_dues > 0 ? '#f59e0b' : '#10b981',
+                    marginTop: '0.12rem',
+                  }}
+                >
+                  ₹{formatCurrency(stats.pending_dues)}
+                </div>
+                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: '0.12rem' }}>
+                  {stats.advance_credit > 0
+                    ? `Advance Credit: ₹${formatCurrency(stats.advance_credit)}`
+                    : 'Across all schools'}
+                </div>
+              </div>
+
+              <div className="admin-billing-mini-box">
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Regular Collected</div>
+                <div style={{ fontSize: '0.98rem', fontWeight: '700', color: '#00BFA6', marginTop: '0.12rem' }}>
+                  ₹{formatCurrency(stats.regular_revenue)}
+                </div>
+              </div>
+
+              <div className="admin-billing-mini-box">
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Advance Collected</div>
+                <div style={{ fontSize: '0.98rem', fontWeight: '700', color: '#818cf8', marginTop: '0.12rem' }}>
+                  ₹{formatCurrency(stats.advance_revenue)}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div
+            style={{
+              borderTop: '1px solid var(--border-subtle)',
+              paddingTop: '0.65rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.45rem',
+            }}
+          >
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Clock size={13} color="#f59e0b" />
+              <span>
+                Pending Approval Txns: <strong>{stats.pending_payments_count}</strong>
+                {stats.pending_payments_amount > 0 ? ` (₹${formatCurrency(stats.pending_payments_amount)})` : ''}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => navigate('/admin/profile-security')}
+                style={{ fontSize: '0.72rem' }}
+              >
+                <ShieldCheck size={13} /> Security
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Approved Student Schools Section (Only schools where total students are approved) */}

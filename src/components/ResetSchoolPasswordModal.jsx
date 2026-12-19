@@ -13,10 +13,12 @@ import {
   Lock,
 } from 'lucide-react';
 
+const EMPTY_SCHOOLS = [];
+
 export const ResetSchoolPasswordModal = ({
   isOpen,
   onClose,
-  schools = [],
+  schools = EMPTY_SCHOOLS,
   initialSchool = null,
   onResetComplete,
 }) => {
@@ -57,7 +59,8 @@ export const ResetSchoolPasswordModal = ({
       setSelectedIds(configuredSchools.map((s) => s.id));
       setAdminUsername('');
     }
-  }, [isOpen, initialSchool, configuredSchools]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialSchool?.id]);
 
   const filteredSchools = useMemo(() => {
     const q = schoolSearch.trim().toLowerCase();

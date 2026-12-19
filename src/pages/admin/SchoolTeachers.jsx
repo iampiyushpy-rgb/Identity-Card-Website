@@ -4,6 +4,7 @@ import { adminApi } from '../../api/adminApi';
 import { Modal } from '../../components/Modal';
 import { IDCardPreviewModal } from '../../components/IDCardPreviewModal';
 import { PhotoCaptureInput } from '../../components/PhotoCaptureInput';
+import { Pagination, scrollToListTop } from '../../components/Pagination';
 import {
   ArrowLeft,
   Building2,
@@ -15,7 +16,6 @@ import {
   Layers,
   ChevronDown,
   ChevronRight,
-  ChevronLeft,
   CheckCircle2,
   Clock,
   Printer,
@@ -102,10 +102,20 @@ export const SchoolTeachers = () => {
 
   const [school, setSchool] = useState(null);
   const [teachers, setTeachers] = useState([]);
+  const [teacherSummary, setTeacherSummary] = useState({
+    total: 0,
+    approved: 0,
+    printed: 0,
+    pending: 0,
+    designations: [],
+  });
+  const [totalTeachersCount, setTotalTeachersCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [pageLoading, setPageLoading] = useState(false);
 
   // Filters & View Controls
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedDesignation, setSelectedDesignation] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
   const [selectedAccountStatus, setSelectedAccountStatus] = useState('');
@@ -115,11 +125,14 @@ export const SchoolTeachers = () => {
 
   // Selection & Bulk Actions
   const [selectedTeacherIds, setSelectedTeacherIds] = useState([]);
+  const [selectedTeachersMap, setSelectedTeachersMap] = useState({});
+  const [selectingAllFiltered, setSelectingAllFiltered] = useState(false);
   const [statusUpdating, setStatusUpdating] = useState(null);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const listTopRef = useRef(null);
+  const pendingPageScrollRef = useRef(false);
 
   // ID Card Preview & Batch Print
   const [previewTeacher, setPreviewTeacher] = useState(null);
@@ -153,21 +166,81 @@ export const SchoolTeachers = () => {
   const photoBatchInputRef = useRef(null);
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const buildTeacherQueryParams = (pageOverride = null) => {
+    const params = {};
+    if (groupByDesignation) {
+      params.no_page = 'true';
+    } else if (pageOverride) {
+      params.page = pageOverride;
+      params.page_size = ITEMS_PER_PAGE;
+    }
+    if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
+    if (selectedDesignation) params.designation = selectedDesignation;
+    if (selectedStatus) params.id_card_status = selectedStatus;
+    if (selectedAccountStatus) params.is_active = selectedAccountStatus;
+    return params;
+  };
+
+  const fetchTeacherSummary = async () => {
+    try {
+      const summaryRes = await adminApi.getTeacherSummary(id);
+      if (summaryRes?.data) {
+        setTeacherSummary(summaryRes.data);
+        return summaryRes.data;
+      }
+    } catch (err) {
+      console.error('Failed to load teacher summary:', err);
+    }
+    return null;
+  };
+
+  const fetchTeachersPage = async (page = currentPage) => {
+    try {
+      setPageLoading(true);
+      const res = await adminApi.getSchoolTeachers(id, buildTeacherQueryParams(page));
+      const list = Array.isArray(res.data) ? res.data : (res.data?.results || []);
+      const count = Array.isArray(res.data) ? list.length : (res.data?.count ?? list.length);
+      setTeachers(list);
+      setTotalTeachersCount(count);
+    } catch (err) {
+      console.error('Failed to load paginated teachers:', err);
+    } finally {
+      setPageLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchSchoolAndTeachers();
   }, [id]);
 
+  useEffect(() => {
+    fetchTeachersPage(currentPage);
+  }, [id, currentPage, debouncedSearch, selectedDesignation, selectedStatus, selectedAccountStatus, groupByDesignation]);
+
   const fetchSchoolAndTeachers = async () => {
     try {
-      if (!school && teachers.length === 0) setLoading(true);
-      const [schoolRes, teachersRes] = await Promise.all([
+      if (!school) setLoading(true);
+      const [schoolRes, summaryRes, teachersRes] = await Promise.all([
         adminApi.getSchool(id),
-        adminApi.getSchoolTeachers(id),
+        adminApi.getTeacherSummary(id).catch(() => ({ data: null })),
+        adminApi.getSchoolTeachers(id, buildTeacherQueryParams(currentPage)),
       ]);
       setSchool(schoolRes.data);
+      if (summaryRes?.data) setTeacherSummary(summaryRes.data);
       const list = Array.isArray(teachersRes.data)
         ? teachersRes.data
         : teachersRes.data?.results || [];
+      const count = Array.isArray(teachersRes.data)
+        ? list.length
+        : (teachersRes.data?.count ?? list.length);
       setTeachers(list);
+      setTotalTeachersCount(count);
     } catch (err) {
       console.error('Failed to load school teachers:', err);
     } finally {
@@ -175,86 +248,31 @@ export const SchoolTeachers = () => {
     }
   };
 
-  // Designation breakdown stats (mirrors Class-Wise Details)
-  const designationStats = useMemo(() => {
-    const map = {};
-    teachers.forEach((t) => {
-      const desig = (t.designation || 'Teacher').trim() || 'Teacher';
-      if (!map[desig]) {
-        map[desig] = { name: desig, total: 0, approved: 0, pending: 0 };
-      }
-      map[desig].total += 1;
-      const st = t.id_card_status || 'pending';
-      if (st === 'approved' || st === 'printed' || st === 'delivered') {
-        map[desig].approved += 1;
-      } else {
-        map[desig].pending += 1;
-      }
-    });
-    return Object.values(map).sort((a, b) => a.name.localeCompare(b.name));
-  }, [teachers]);
+  // Designation breakdown stats from backend summary
+  const designationStats = teacherSummary.designations || [];
+  const totalTeachers = teacherSummary.total || 0;
+  const totalApproved = teacherSummary.approved || 0;
+  const totalPending = teacherSummary.pending || 0;
+  const totalPrinted = teacherSummary.printed || 0;
 
-  const totalTeachers = teachers.length;
-  const totalApproved = useMemo(
-    () =>
-      teachers.filter(
-        (t) =>
-          t.id_card_status === 'approved' ||
-          t.id_card_status === 'printed' ||
-          t.id_card_status === 'delivered'
-      ).length,
-    [teachers]
-  );
-  const totalPending = useMemo(
-    () => teachers.filter((t) => (t.id_card_status || 'pending') === 'pending').length,
-    [teachers]
-  );
-  const totalPrinted = useMemo(
-    () =>
-      teachers.filter((t) =>
-        ['printed', 'delivered', 'completed'].includes((t.id_card_status || '').toLowerCase())
-      ).length,
-    [teachers]
-  );
-
-  // Filtered Teachers
-  const filteredTeachers = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return teachers.filter((t) => {
-      const fullName = (t.full_name || `${t.first_name || ''} ${t.last_name || ''}`).toLowerCase();
-      const matchesQuery =
-        !q ||
-        fullName.includes(q) ||
-        (t.employee_id || '').toLowerCase().includes(q) ||
-        (t.designation || '').toLowerCase().includes(q) ||
-        (t.qualification || '').toLowerCase().includes(q) ||
-        (t.phone || '').toLowerCase().includes(q) ||
-        (t.username || '').toLowerCase().includes(q);
-
-      const desig = (t.designation || 'Teacher').trim() || 'Teacher';
-      const matchesDesig = !selectedDesignation || desig === selectedDesignation;
-      const matchesCardStatus = !selectedStatus || (t.id_card_status || 'pending') === selectedStatus;
-      const matchesAccount =
-        !selectedAccountStatus ||
-        (selectedAccountStatus === 'active' ? t.is_active : !t.is_active);
-
-      return matchesQuery && matchesDesig && matchesCardStatus && matchesAccount;
-    });
-  }, [teachers, search, selectedDesignation, selectedStatus, selectedAccountStatus]);
+  const filteredTeachers = teachers;
 
   useEffect(() => {
     setCurrentPage(1);
     setSelectedTeacherIds([]);
-  }, [search, selectedDesignation, selectedStatus, selectedAccountStatus, groupByDesignation]);
+    setSelectedTeachersMap({});
+  }, [debouncedSearch, selectedDesignation, selectedStatus, selectedAccountStatus, groupByDesignation]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredTeachers.length / ITEMS_PER_PAGE));
+  useEffect(() => {
+    if (!pageLoading && pendingPageScrollRef.current) {
+      pendingPageScrollRef.current = false;
+      scrollToListTop(listTopRef.current);
+    }
+  }, [teachers, pageLoading]);
+
+  const totalPages = Math.max(1, Math.ceil(totalTeachersCount / ITEMS_PER_PAGE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
-
-  const paginatedTeachers = useMemo(() => {
-    if (groupByDesignation) return filteredTeachers;
-    const start = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
-    return filteredTeachers.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredTeachers, groupByDesignation, safeCurrentPage]);
+  const paginatedTeachers = teachers;
 
   const groupedTeachers = useMemo(() => {
     const groups = {};
@@ -267,9 +285,41 @@ export const SchoolTeachers = () => {
   }, [filteredTeachers]);
 
   const toggleSelectTeacher = (teacherId) => {
+    const teacherObj = teachers.find((t) => t.id === teacherId);
     setSelectedTeacherIds((prev) =>
       prev.includes(teacherId) ? prev.filter((tid) => tid !== teacherId) : [...prev, teacherId]
     );
+    if (teacherObj) {
+      setSelectedTeachersMap((prev) => ({ ...prev, [teacherId]: teacherObj }));
+    }
+  };
+
+  const handleSelectAllFiltered = async () => {
+    try {
+      setSelectingAllFiltered(true);
+      const res = await adminApi.getSchoolTeachers(id, {
+        ...buildTeacherQueryParams(null),
+        no_page: 'true',
+      });
+      const allList = Array.isArray(res.data) ? res.data : (res.data?.results || []);
+      const selectable = allList.filter(isSelectableForBulk);
+      setSelectedTeacherIds(selectable.map((t) => t.id));
+      const map = {};
+      selectable.forEach((t) => {
+        map[t.id] = t;
+      });
+      setSelectedTeachersMap(map);
+    } catch (err) {
+      console.error('Failed to select all filtered teachers:', err);
+    } finally {
+      setSelectingAllFiltered(false);
+    }
+  };
+
+  const handlePageChange = (nextPage) => {
+    pendingPageScrollRef.current = true;
+    setCurrentPage(nextPage);
+    scrollToListTop(listTopRef.current);
   };
 
   const handleUpdateStatus = async (teacherId, newStatus) => {
@@ -279,6 +329,8 @@ export const SchoolTeachers = () => {
       setTeachers((prev) =>
         prev.map((t) => (t.id === teacherId ? { ...t, id_card_status: newStatus } : t))
       );
+      await fetchTeacherSummary();
+      await fetchTeachersPage(currentPage);
     } catch (err) {
       console.error('Failed to update teacher card status:', err);
     } finally {
@@ -300,6 +352,8 @@ export const SchoolTeachers = () => {
         )
       );
       setSelectedTeacherIds((prev) => prev.filter((tid) => !targetIds.includes(tid)));
+      await fetchTeacherSummary();
+      await fetchTeachersPage(currentPage);
     } catch (err) {
       console.error('Failed to bulk update teacher card statuses:', err);
       fetchSchoolAndTeachers();
@@ -320,9 +374,8 @@ export const SchoolTeachers = () => {
             status: 'printed',
           });
         }
-        setTeachers((prev) =>
-          prev.map((t) => (idsToMark.includes(t.id) ? { ...t, id_card_status: 'printed' } : t))
-        );
+        await fetchTeacherSummary();
+        await fetchTeachersPage(currentPage);
       } catch (err) {
         console.error('Failed to mark teacher card printed status:', err);
         fetchSchoolAndTeachers();
@@ -409,27 +462,17 @@ export const SchoolTeachers = () => {
       }
 
       if (editingTeacher) {
-        const res = await adminApi.updateTeacher(editingTeacher.id, fd);
-        if (res?.data?.id) {
-          setTeachers((prev) =>
-            prev.map((t) => (t.id === res.data.id ? { ...t, ...res.data } : t))
-          );
-        } else {
-          fetchSchoolAndTeachers();
-        }
+        await adminApi.updateTeacher(editingTeacher.id, fd);
       } else {
-        const res = await adminApi.createTeacher(fd);
-        if (res?.data?.id) {
-          setTeachers((prev) => [res.data, ...prev]);
-        } else {
-          fetchSchoolAndTeachers();
-        }
+        await adminApi.createTeacher(fd);
       }
 
       setIsFormModalOpen(false);
       setEditingTeacher(null);
       setPhotoFile(null);
       setPhotoRemoved(false);
+      await fetchTeacherSummary();
+      await fetchTeachersPage(currentPage);
     } catch (err) {
       const d = err.response?.data;
       const msg =
@@ -453,10 +496,16 @@ export const SchoolTeachers = () => {
     setFormError('');
     try {
       await adminApi.deleteTeacher(teacher.id);
-      setTeachers((prev) => prev.filter((t) => t.id !== teacher.id));
       setSelectedTeacherIds((prev) => prev.filter((tid) => tid !== teacher.id));
+      setSelectedTeachersMap((prev) => {
+        const next = { ...prev };
+        delete next[teacher.id];
+        return next;
+      });
       setIsFormModalOpen(false);
       setEditingTeacher(null);
+      await fetchTeacherSummary();
+      await fetchTeachersPage(currentPage);
     } catch (err) {
       setFormError(err.response?.data?.detail || 'Failed to delete teacher.');
     } finally {
@@ -799,25 +848,57 @@ export const SchoolTeachers = () => {
             <span style={{ color: 'var(--text-secondary)' }}>
               Total: <strong>{totalTeachers}</strong>
             </span>
-            <span className="badge badge-printed" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-              <CheckCircle2 size={12} /> {totalApproved} Approved
-            </span>
-            <span
-              className="badge"
+            <button
+              type="button"
+              onClick={() => setSelectedStatus((prev) => (prev === 'all_approved' ? '' : 'all_approved'))}
+              className="badge badge-printed"
+              title="Click to filter all Approved teachers"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.3rem',
-                background: 'rgba(108, 92, 231, 0.14)',
+                cursor: 'pointer',
+                boxShadow: selectedStatus === 'all_approved' ? '0 0 0 2px #00BFA6' : 'none',
+                fontWeight: selectedStatus === 'all_approved' ? 800 : 600,
+              }}
+            >
+              <CheckCircle2 size={12} /> {totalApproved} Approved
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedStatus((prev) => (prev === 'all_printed' ? '' : 'all_printed'))}
+              className="badge"
+              title="Click to filter Printed teachers"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                cursor: 'pointer',
+                background: selectedStatus === 'all_printed' ? 'rgba(108, 92, 231, 0.24)' : 'rgba(108, 92, 231, 0.14)',
                 color: '#6C5CE7',
-                border: '1px solid rgba(108, 92, 231, 0.28)',
+                border: '1px solid rgba(108, 92, 231, 0.35)',
+                boxShadow: selectedStatus === 'all_printed' ? '0 0 0 2px #6C5CE7' : 'none',
+                fontWeight: selectedStatus === 'all_printed' ? 800 : 600,
               }}
             >
               <Printer size={12} /> {totalPrinted} Printed
-            </span>
-            <span className="badge badge-pending" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedStatus((prev) => (prev === 'pending' ? '' : 'pending'))}
+              className="badge badge-pending"
+              title="Click to filter Pending teachers"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                cursor: 'pointer',
+                boxShadow: selectedStatus === 'pending' ? '0 0 0 2px #f59e0b' : 'none',
+                fontWeight: selectedStatus === 'pending' ? 800 : 600,
+              }}
+            >
               <Clock size={12} /> {totalPending} Pending
-            </span>
+            </button>
           </div>
         </div>
 
@@ -906,6 +987,12 @@ export const SchoolTeachers = () => {
             <option value="approved">Approved</option>
             <option value="printed">Printed</option>
             <option value="delivered">Delivered</option>
+            {selectedStatus === 'all_approved' && (
+              <option value="all_approved">All Approved ({totalApproved})</option>
+            )}
+            {selectedStatus === 'all_printed' && (
+              <option value="all_printed">All Printed ({totalPrinted})</option>
+            )}
           </select>
 
           <button
@@ -948,20 +1035,23 @@ export const SchoolTeachers = () => {
             }}
           >
             {(() => {
-              const selectableFiltered = filteredTeachers.filter(isSelectableForBulk);
+              const canOfferSelectAll =
+                totalTeachersCount > ITEMS_PER_PAGE ||
+                filteredTeachers.filter(isSelectableForBulk).length > selectedTeacherIds.length;
               return (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '0.825rem', color: 'var(--text-primary)', fontWeight: '600' }}>
                     {selectedTeacherIds.length} teachers selected
                   </span>
-                  {selectableFiltered.length > selectedTeacherIds.length && (
+                  {canOfferSelectAll && (
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      onClick={() => setSelectedTeacherIds(selectableFiltered.map((t) => t.id))}
+                      onClick={handleSelectAllFiltered}
+                      disabled={selectingAllFiltered}
                       style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
                     >
-                      Select all {selectableFiltered.length} filtered
+                      {selectingAllFiltered ? 'Selecting...' : `Select all ${totalTeachersCount} filtered`}
                     </button>
                   )}
                 </div>
@@ -969,7 +1059,9 @@ export const SchoolTeachers = () => {
             })()}
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               {(() => {
-                const selectedTeachersList = teachers.filter((t) => selectedTeacherIds.includes(t.id));
+                const selectedTeachersList = selectedTeacherIds
+                  .map((tid) => selectedTeachersMap[tid] || teachers.find((t) => t.id === tid))
+                  .filter(Boolean);
                 const approvedSelected = selectedTeachersList.filter(
                   (t) => (t.id_card_status || 'pending').toLowerCase() === 'approved'
                 );
@@ -1432,7 +1524,15 @@ export const SchoolTeachers = () => {
           </div>
         );
 
-        if (filteredTeachers.length === 0) {
+        if (pageLoading && paginatedTeachers.length === 0) {
+          return (
+            <div className="glass-card" style={{ textAlign: 'center', padding: '2.5rem 1.5rem', color: 'var(--text-secondary)' }}>
+              Loading teachers...
+            </div>
+          );
+        }
+
+        if (paginatedTeachers.length === 0) {
           return (
             <div className="glass-card" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
               <UserCheck size={42} color="var(--text-muted)" style={{ margin: '0 auto 0.75rem', opacity: 0.45 }} />
@@ -1440,7 +1540,7 @@ export const SchoolTeachers = () => {
                 No faculty teachers found
               </div>
               <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.35rem', marginBottom: '1rem' }}>
-                {teachers.length === 0
+                {totalTeachers === 0
                   ? 'Add teachers manually or import from Excel to manage their profiles and ID cards.'
                   : 'Try adjusting your search or filter criteria.'}
               </p>
@@ -1472,39 +1572,14 @@ export const SchoolTeachers = () => {
           <>
             {viewMode === 'table' ? renderTable(paginatedTeachers) : renderCards(paginatedTeachers)}
 
-            {totalPages > 1 && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
-                <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                  Showing {(safeCurrentPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(safeCurrentPage * ITEMS_PER_PAGE, filteredTeachers.length)} of {filteredTeachers.length} teachers
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={safeCurrentPage <= 1}
-                    onClick={() => {
-                      setCurrentPage((p) => Math.max(1, p - 1));
-                      listTopRef.current?.scrollIntoView({ behavior: 'smooth' });
-                    }}
-                  >
-                    <ChevronLeft size={15} /> Prev
-                  </button>
-                  <span style={{ fontSize: '0.82rem', padding: '0 0.5rem', color: 'var(--text-primary)' }}>
-                    Page {safeCurrentPage} / {totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={safeCurrentPage >= totalPages}
-                    onClick={() => {
-                      setCurrentPage((p) => Math.min(totalPages, p + 1));
-                      listTopRef.current?.scrollIntoView({ behavior: 'smooth' });
-                    }}
-                  >
-                    Next <ChevronRight size={15} />
-                  </button>
-                </div>
-              </div>
+            {totalTeachersCount > 0 && (
+              <Pagination
+                currentPage={safeCurrentPage}
+                totalItems={totalTeachersCount}
+                pageSize={ITEMS_PER_PAGE}
+                onPageChange={handlePageChange}
+                itemLabel="teachers"
+              />
             )}
           </>
         );

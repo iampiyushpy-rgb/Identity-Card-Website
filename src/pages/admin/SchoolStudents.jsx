@@ -6,7 +6,7 @@ import { BulkStudentImportModal } from '../../components/BulkStudentImportModal'
 import { BulkPhotoImportModal } from '../../components/BulkPhotoImportModal';
 import { Modal } from '../../components/Modal';
 import { PhotoCaptureInput } from '../../components/PhotoCaptureInput';
-import { Pagination } from '../../components/Pagination';
+import { Pagination, scrollToListTop } from '../../components/Pagination';
 
 const ALL_CLASSES_ID = '__all__';
 const UNASSIGNED_CLASS_ID = '__unassigned__';
@@ -58,13 +58,24 @@ export const SchoolStudents = () => {
 
   const [school, setSchool] = useState(null);
   const [students, setStudents] = useState([]);
+  const [studentSummary, setStudentSummary] = useState({
+    total: 0,
+    approved: 0,
+    printed: 0,
+    pending: 0,
+    classes: [],
+    unassigned: { id: UNASSIGNED_CLASS_ID, name: 'Unassigned Class', total: 0, approved: 0, pending: 0 },
+  });
+  const [totalFilteredCount, setTotalFilteredCount] = useState(0);
   const [classes, setClasses] = useState([]);
   const [sections, setSections] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [pageLoading, setPageLoading] = useState(false);
 
   // Filters & Views
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedClassId, setSelectedClassId] = useState('');
   const [selectedSectionId, setSelectedSectionId] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
@@ -73,11 +84,14 @@ export const SchoolStudents = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 20;
   const listTopRef = useRef(null);
+  const pendingPageScrollRef = useRef(false);
 
   // Selection & Actions
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isPhotoImportModalOpen, setIsPhotoImportModalOpen] = useState(false);
   const [selectedStudentIds, setSelectedStudentIds] = useState([]);
+  const [selectedStudentsMap, setSelectedStudentsMap] = useState({});
+  const [selectingAllFiltered, setSelectingAllFiltered] = useState(false);
   const [previewStudent, setPreviewStudent] = useState(null);
   const [printQueue, setPrintQueue] = useState(null);
   const [statusUpdating, setStatusUpdating] = useState(null);
@@ -111,25 +125,83 @@ export const SchoolStudents = () => {
   const [editFormError, setEditFormError] = useState('');
 
   useEffect(() => {
-    fetchSchoolAndStudents();
-  }, [id]);
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const hasActiveFilter = Boolean(
+    selectedClassId || debouncedSearch.trim() || selectedSectionId || selectedStatus
+  );
+
+  const buildStudentQueryParams = (pageOverride = null) => {
+    const params = {};
+    if (pageOverride) {
+      params.page = pageOverride;
+      params.page_size = PAGE_SIZE;
+    }
+    if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
+    if (selectedClassId && selectedClassId !== ALL_CLASSES_ID) {
+      params.class_id = selectedClassId;
+    }
+    if (selectedSectionId) params.section_id = selectedSectionId;
+    if (selectedStatus) params.id_card_status = selectedStatus;
+    return params;
+  };
+
+  const fetchStudentSummary = async () => {
+    try {
+      const summaryRes = await adminApi.getStudentSummary(id);
+      if (summaryRes?.data) {
+        setStudentSummary(summaryRes.data);
+        return summaryRes.data;
+      }
+    } catch (err) {
+      console.error('Failed to load student summary:', err);
+    }
+    return null;
+  };
+
+  const fetchStudentsPage = async (page = currentPage) => {
+    if (!hasActiveFilter) {
+      setStudents([]);
+      setTotalFilteredCount(0);
+      return;
+    }
+    try {
+      setPageLoading(true);
+      const studentsRes = await adminApi.getSchoolStudents(id, buildStudentQueryParams(page));
+      const list = Array.isArray(studentsRes.data)
+        ? studentsRes.data
+        : (studentsRes.data?.results || []);
+      const count = Array.isArray(studentsRes.data)
+        ? list.length
+        : (studentsRes.data?.count ?? list.length);
+      setStudents(list);
+      setTotalFilteredCount(count);
+    } catch (err) {
+      console.error('Failed to load paginated students:', err);
+    } finally {
+      setPageLoading(false);
+    }
+  };
 
   const fetchSchoolAndStudents = async () => {
     try {
-      if (!school && students.length === 0) setLoading(true);
-      const [schoolRes, studentsRes, classesRes, sectionsRes, sessionsRes] = await Promise.all([
+      if (!school) setLoading(true);
+      const [schoolRes, summaryRes, classesRes, sectionsRes, sessionsRes] = await Promise.all([
         adminApi.getSchool(id),
-        adminApi.getSchoolStudents(id),
+        adminApi.getStudentSummary(id).catch(() => ({ data: null })),
         adminApi.getSchoolClasses(id).catch(() => ({ data: [] })),
         adminApi.getSchoolSections(id).catch(() => ({ data: [] })),
         adminApi.getSchoolSessions(id).catch(() => ({ data: [] })),
       ]);
 
       setSchool(schoolRes.data);
-      const studentsData = Array.isArray(studentsRes.data)
-        ? studentsRes.data
-        : (studentsRes.data.results || []);
-      setStudents(studentsData);
+      if (summaryRes?.data) {
+        setStudentSummary(summaryRes.data);
+      }
 
       const classesData = Array.isArray(classesRes.data)
         ? classesRes.data
@@ -145,12 +217,29 @@ export const SchoolStudents = () => {
         ? sessionsRes.data
         : (sessionsRes.data.results || []);
       setSessions(sessionsData);
+
+      if (hasActiveFilter) {
+        await fetchStudentsPage(currentPage);
+      }
     } catch (err) {
       console.error('Failed to load school students:', err);
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchSchoolAndStudents();
+  }, [id]);
+
+  useEffect(() => {
+    if (!hasActiveFilter) {
+      setStudents([]);
+      setTotalFilteredCount(0);
+      return;
+    }
+    fetchStudentsPage(currentPage);
+  }, [id, currentPage, debouncedSearch, selectedClassId, selectedSectionId, selectedStatus]);
 
   const handleOpenEdit = (student) => {
     setEditStudent(student);
@@ -222,23 +311,19 @@ export const SchoolStudents = () => {
       setEditPhotoFile(null);
       setEditPhotoRemoved(false);
       if (updateRes?.data?.id) {
-        const nextStudents = students.map((s) =>
-          s.id === updateRes.data.id ? { ...s, ...updateRes.data } : s
+        setStudents((prev) =>
+          prev.map((s) => (s.id === updateRes.data.id ? { ...s, ...updateRes.data } : s))
         );
-        setStudents(nextStudents);
-        if (
-          selectedClassId === UNASSIGNED_CLASS_ID &&
-          !nextStudents.some((s) => !hasAssignedClass(s))
-        ) {
-          setSelectedClassId(String(updateRes.data.current_class || targetClassId || ''));
-          setSelectedSectionId('');
-        }
+      }
+      const nextSummary = await fetchStudentSummary();
+      if (
+        selectedClassId === UNASSIGNED_CLASS_ID &&
+        (!nextSummary?.unassigned || nextSummary.unassigned.total === 0)
+      ) {
+        setSelectedClassId(String(updateRes?.data?.current_class || targetClassId || ''));
+        setSelectedSectionId('');
       } else {
-        await fetchSchoolAndStudents();
-        if (selectedClassId === UNASSIGNED_CLASS_ID && targetClassId) {
-          setSelectedClassId(String(targetClassId));
-          setSelectedSectionId('');
-        }
+        await fetchStudentsPage(currentPage);
       }
     } catch (err) {
       const errData = err.response?.data;
@@ -264,15 +349,21 @@ export const SchoolStudents = () => {
     setEditFormError('');
     try {
       await adminApi.deleteStudent(student.id);
-      const nextStudents = students.filter((s) => s.id !== student.id);
-      setStudents(nextStudents);
       setSelectedStudentIds((prev) => prev.filter((sid) => sid !== student.id));
+      setSelectedStudentsMap((prev) => {
+        const next = { ...prev };
+        delete next[student.id];
+        return next;
+      });
+      const nextSummary = await fetchStudentSummary();
       if (
         selectedClassId === UNASSIGNED_CLASS_ID &&
-        !nextStudents.some((s) => !hasAssignedClass(s))
+        (!nextSummary?.unassigned || nextSummary.unassigned.total === 0)
       ) {
         setSelectedClassId('');
         setSelectedSectionId('');
+      } else {
+        await fetchStudentsPage(currentPage);
       }
       setIsEditModalOpen(false);
       setEditStudent(null);
@@ -283,145 +374,43 @@ export const SchoolStudents = () => {
     }
   };
 
-  // Class-wise statistics computation
+  // Class-wise statistics from backend summary
   const classStats = useMemo(() => {
-    const statsMap = {};
+    const list = [...(studentSummary.classes || [])];
+    if (studentSummary.unassigned && studentSummary.unassigned.total > 0) {
+      list.push(studentSummary.unassigned);
+    }
+    return list;
+  }, [studentSummary]);
 
-    // Initialize with all existing classes in school
-    classes.forEach((c) => {
-      statsMap[c.id] = {
-        id: c.id,
-        name: c.name,
-        total: 0,
-        pending: 0,
-        approved: 0, // approved, printed, or delivered
-        order: c.order ?? 99,
-      };
-    });
+  // Overall totals from backend summary
+  const totalStudents = studentSummary.total || 0;
+  const totalApproved = studentSummary.approved || 0;
+  const totalPending = studentSummary.pending || 0;
+  const totalPrinted = studentSummary.printed || 0;
 
-    // Populate counts from students (only create Unassigned Class when needed)
-    students.forEach((s) => {
-      const assigned = hasAssignedClass(s);
-      const cId = !assigned
-        ? UNASSIGNED_CLASS_ID
-        : s.current_class || s.current_class_id || `class_${s.class_name.trim()}`;
-      const cName = !assigned
-        ? 'Unassigned Class'
-        : s.class_name || (statsMap[cId] ? statsMap[cId].name : 'Class');
-
-      if (!statsMap[cId]) {
-        statsMap[cId] = {
-          id: cId,
-          name: cName,
-          total: 0,
-          pending: 0,
-          approved: 0,
-          order: !assigned ? 9999 : 99,
-        };
-      }
-
-      statsMap[cId].total += 1;
-      const status = (s.id_card_status || '').toLowerCase();
-      if (status === 'printed' || status === 'delivered' || status === 'approved' || status === 'completed') {
-        statsMap[cId].approved += 1;
-      } else {
-        statsMap[cId].pending += 1;
-      }
-    });
-
-    return Object.values(statsMap).sort((a, b) => {
-      if ((a.order ?? 99) !== (b.order ?? 99)) {
-        return (a.order ?? 99) - (b.order ?? 99);
-      }
-      return b.total - a.total;
-    });
-  }, [classes, students]);
-
-  // Overall totals
-  const totalStudents = students.length;
-  const totalApproved = students.filter(
-    (s) =>
-      s.id_card_status === 'printed' ||
-      s.id_card_status === 'delivered' ||
-      s.id_card_status === 'approved' ||
-      s.id_card_status === 'completed'
-  ).length;
-  const totalPending = totalStudents - totalApproved;
-  const totalPrinted = students.filter((s) =>
-    ['printed', 'delivered', 'completed'].includes((s.id_card_status || '').toLowerCase())
-  ).length;
-
-  // Filtered Students List
-  const filteredStudents = useMemo(() => {
-    return students.filter((s) => {
-      // Search filter
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        const matchesName = (s.full_name || `${s.first_name || ''} ${s.last_name || ''}`).toLowerCase().includes(q);
-        const matchesAdm = (s.admission_number || '').toLowerCase().includes(q);
-        const matchesRoll = (s.roll_number || '').toLowerCase().includes(q);
-        if (!matchesName && !matchesAdm && !matchesRoll) return false;
-      }
-
-      // Class filter
-      if (selectedClassId && selectedClassId !== ALL_CLASSES_ID) {
-        if (selectedClassId === UNASSIGNED_CLASS_ID) {
-          if (hasAssignedClass(s)) return false;
-        } else if (String(selectedClassId).startsWith('class_')) {
-          const targetName = String(selectedClassId).slice(6).trim().toLowerCase();
-          if ((s.class_name || '').trim().toLowerCase() !== targetName) return false;
-        } else {
-          const studentClassId = String(s.current_class || s.current_class_id || '');
-          const studentClassName = (s.class_name || '').trim().toLowerCase();
-          const targetClass = classes.find((c) => String(c.id) === String(selectedClassId));
-          const targetClassName = targetClass ? targetClass.name.trim().toLowerCase() : '';
-
-          if (
-            studentClassId !== String(selectedClassId) &&
-            (!targetClassName || studentClassName !== targetClassName)
-          ) {
-            return false;
-          }
-        }
-      }
-
-      // Section filter
-      if (selectedSectionId) {
-        const studentSecId = String(s.current_section || s.current_section_id || '');
-        if (studentSecId !== String(selectedSectionId)) {
-          return false;
-        }
-      }
-
-      // Card status filter
-      if (selectedStatus) {
-        const status = (s.id_card_status || 'pending').toLowerCase();
-        if (selectedStatus === 'pending') {
-          if (status !== 'pending') return false;
-        } else if (status !== selectedStatus.toLowerCase()) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }, [students, search, selectedClassId, selectedSectionId, selectedStatus, classes]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
+  const filteredStudents = students;
+  const totalPages = Math.max(1, Math.ceil(totalFilteredCount / PAGE_SIZE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
-  const paginatedStudents = useMemo(() => {
-    const startIndex = (safeCurrentPage - 1) * PAGE_SIZE;
-    return filteredStudents.slice(startIndex, startIndex + PAGE_SIZE);
-  }, [filteredStudents, safeCurrentPage]);
+  const paginatedStudents = students;
 
   useEffect(() => {
     setCurrentPage(1);
     setSelectedStudentIds([]);
-  }, [search, selectedClassId, selectedSectionId, selectedStatus]);
+    setSelectedStudentsMap({});
+  }, [debouncedSearch, selectedClassId, selectedSectionId, selectedStatus]);
+
+  useEffect(() => {
+    if (!pageLoading && pendingPageScrollRef.current) {
+      pendingPageScrollRef.current = false;
+      scrollToListTop(listTopRef.current);
+    }
+  }, [students, pageLoading]);
 
   const handlePageChange = (nextPage) => {
+    pendingPageScrollRef.current = true;
     setCurrentPage(nextPage);
-    listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollToListTop(listTopRef.current);
   };
 
   const isCurrentPageAllSelected =
@@ -430,9 +419,13 @@ export const SchoolStudents = () => {
 
   // Toggle Single Student Checkbox
   const toggleSelectStudent = (studentId) => {
+    const studentObj = students.find((s) => s.id === studentId);
     setSelectedStudentIds((prev) =>
       prev.includes(studentId) ? prev.filter((id) => id !== studentId) : [...prev, studentId]
     );
+    if (studentObj) {
+      setSelectedStudentsMap((prev) => ({ ...prev, [studentId]: studentObj }));
+    }
   };
 
   // Toggle Select All on Current Page
@@ -442,6 +435,35 @@ export const SchoolStudents = () => {
       setSelectedStudentIds((prev) => prev.filter((id) => !pageIds.includes(id)));
     } else {
       setSelectedStudentIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+      setSelectedStudentsMap((prev) => {
+        const next = { ...prev };
+        paginatedStudents.forEach((s) => {
+          next[s.id] = s;
+        });
+        return next;
+      });
+    }
+  };
+
+  const handleSelectAllFiltered = async () => {
+    try {
+      setSelectingAllFiltered(true);
+      const res = await adminApi.getSchoolStudents(id, {
+        ...buildStudentQueryParams(null),
+        no_page: 'true',
+      });
+      const allList = Array.isArray(res.data) ? res.data : (res.data?.results || []);
+      const selectable = allList.filter(isSelectableForBulk);
+      setSelectedStudentIds(selectable.map((s) => s.id));
+      const map = {};
+      selectable.forEach((s) => {
+        map[s.id] = s;
+      });
+      setSelectedStudentsMap(map);
+    } catch (err) {
+      console.error('Failed to select all filtered students:', err);
+    } finally {
+      setSelectingAllFiltered(false);
     }
   };
 
@@ -453,6 +475,8 @@ export const SchoolStudents = () => {
       setStudents((prev) =>
         prev.map((s) => (s.id === studentId ? { ...s, id_card_status: newStatus } : s))
       );
+      await fetchStudentSummary();
+      await fetchStudentsPage(currentPage);
     } catch (err) {
       console.error('Failed to update student card status:', err);
       setStatusUpdating(null);
@@ -477,6 +501,8 @@ export const SchoolStudents = () => {
         )
       );
       setSelectedStudentIds((prev) => prev.filter((sid) => !targetIds.includes(sid)));
+      await fetchStudentSummary();
+      await fetchStudentsPage(currentPage);
     } catch (err) {
       console.error('Failed to bulk update status:', err);
       fetchSchoolAndStudents();
@@ -498,9 +524,8 @@ export const SchoolStudents = () => {
             status: 'printed',
           });
         }
-        setStudents((prev) =>
-          prev.map((s) => (idsToMark.includes(s.id) ? { ...s, id_card_status: 'printed' } : s))
-        );
+        await fetchStudentSummary();
+        await fetchStudentsPage(currentPage);
       } catch (err) {
         console.error('Failed to mark printed status:', err);
         fetchSchoolAndStudents();
@@ -729,25 +754,57 @@ export const SchoolStudents = () => {
             <span style={{ color: 'var(--text-secondary)' }}>
               Total: <strong>{totalStudents}</strong>
             </span>
-            <span className="badge badge-printed" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-              <CheckCircle2 size={12} /> {totalApproved} Approved
-            </span>
-            <span
-              className="badge"
+            <button
+              type="button"
+              onClick={() => setSelectedStatus((prev) => (prev === 'all_approved' ? '' : 'all_approved'))}
+              className="badge badge-printed"
+              title="Click to filter all Approved students"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.3rem',
-                background: 'rgba(108, 92, 231, 0.14)',
+                cursor: 'pointer',
+                boxShadow: selectedStatus === 'all_approved' ? '0 0 0 2px #00BFA6' : 'none',
+                fontWeight: selectedStatus === 'all_approved' ? 800 : 600,
+              }}
+            >
+              <CheckCircle2 size={12} /> {totalApproved} Approved
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedStatus((prev) => (prev === 'all_printed' ? '' : 'all_printed'))}
+              className="badge"
+              title="Click to filter Printed students"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                cursor: 'pointer',
+                background: selectedStatus === 'all_printed' ? 'rgba(108, 92, 231, 0.24)' : 'rgba(108, 92, 231, 0.14)',
                 color: '#6C5CE7',
-                border: '1px solid rgba(108, 92, 231, 0.28)',
+                border: '1px solid rgba(108, 92, 231, 0.35)',
+                boxShadow: selectedStatus === 'all_printed' ? '0 0 0 2px #6C5CE7' : 'none',
+                fontWeight: selectedStatus === 'all_printed' ? 800 : 600,
               }}
             >
               <Printer size={12} /> {totalPrinted} Printed
-            </span>
-            <span className="badge badge-pending" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedStatus((prev) => (prev === 'pending' ? '' : 'pending'))}
+              className="badge badge-pending"
+              title="Click to filter Pending students"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                cursor: 'pointer',
+                boxShadow: selectedStatus === 'pending' ? '0 0 0 2px #f59e0b' : 'none',
+                fontWeight: selectedStatus === 'pending' ? 800 : 600,
+              }}
+            >
               <Clock size={12} /> {totalPending} Pending
-            </span>
+            </button>
           </div>
         </div>
 
@@ -834,7 +891,7 @@ export const SchoolStudents = () => {
       {/* =========================================================================
           FILTERS, SEARCH & CLASS STUDENTS CONTENT (Shown once a class is selected)
           ========================================================================= */}
-      {!(selectedClassId || search.trim() || selectedSectionId || selectedStatus) ? (
+      {!hasActiveFilter ? (
         <div
           className="glass-card"
           style={{
@@ -918,6 +975,12 @@ export const SchoolStudents = () => {
             <option value="approved">Approved</option>
             <option value="printed">Printed</option>
             <option value="delivered">Delivered</option>
+            {selectedStatus === 'all_approved' && (
+              <option value="all_approved">All Approved ({totalApproved})</option>
+            )}
+            {selectedStatus === 'all_printed' && (
+              <option value="all_printed">All Printed ({totalPrinted})</option>
+            )}
           </select>
         </div>
 
@@ -936,20 +999,23 @@ export const SchoolStudents = () => {
             }}
           >
             {(() => {
-              const selectableFiltered = filteredStudents.filter(isSelectableForBulk);
+              const canOfferSelectAll =
+                totalFilteredCount > PAGE_SIZE ||
+                filteredStudents.filter(isSelectableForBulk).length > selectedStudentIds.length;
               return (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '0.825rem', color: 'var(--text-primary)', fontWeight: '600' }}>
                     {selectedStudentIds.length} students selected
                   </span>
-                  {selectableFiltered.length > selectedStudentIds.length && (
+                  {canOfferSelectAll && (
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      onClick={() => setSelectedStudentIds(selectableFiltered.map((s) => s.id))}
+                      onClick={handleSelectAllFiltered}
+                      disabled={selectingAllFiltered}
                       style={{ fontSize: '0.72rem', padding: '0.2rem 0.55rem' }}
                     >
-                      Select all {selectableFiltered.length} filtered
+                      {selectingAllFiltered ? 'Selecting...' : `Select all ${totalFilteredCount} filtered`}
                     </button>
                   )}
                 </div>
@@ -957,7 +1023,9 @@ export const SchoolStudents = () => {
             })()}
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               {(() => {
-                const selectedStudentsList = students.filter((s) => selectedStudentIds.includes(s.id));
+                const selectedStudentsList = selectedStudentIds
+                  .map((sid) => selectedStudentsMap[sid] || students.find((s) => s.id === sid))
+                  .filter(Boolean);
                 const approvedSelected = selectedStudentsList.filter(
                   (s) => (s.id_card_status || 'pending').toLowerCase() === 'approved'
                 );
@@ -1112,7 +1180,7 @@ export const SchoolStudents = () => {
                                   {student.full_name}
                                 </div>
                                 <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                                  Adm: <strong style={{ color: '#06b6d4', fontFamily: 'monospace' }}>{student.admission_number}</strong> • Roll: {student.roll_number || 'N/A'}
+                                  Adm: <strong style={{ color: '#06b6d4', fontFamily: 'monospace' }}>{student.admission_number}</strong> • Roll - {student.roll_number || 'N/A'}
                                 </div>
                               </div>
                             </div>
@@ -1234,110 +1302,71 @@ export const SchoolStudents = () => {
         };
 
         const renderCards = (rows) => (
-          <div className="items-grid">
+          <div className="items-grid student-cards-grid">
             {rows.map((student) => {
               const isApproved =
                 student.id_card_status === 'printed' ||
                 student.id_card_status === 'delivered' ||
                 student.id_card_status === 'approved';
+              const displayName =
+                student.full_name || `${student.first_name || ''} ${student.last_name || ''}`.trim();
 
               return (
-                <div key={student.id} className="entity-card">
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: '50%',
-                      transform: 'translateX(-50%)',
-                      width: '34px',
-                      height: '3px',
-                      background: 'linear-gradient(90deg, transparent, rgba(79, 70, 229, 0.6), transparent)',
-                      borderRadius: '0 0 3px 3px',
-                    }}
-                  />
-
+                <div key={student.id} className="entity-card student-entity-card">
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.45rem', gap: '0.4rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                    <div className="student-card-header">
+                      <div className="student-card-identity">
                         {isSelectableForBulk(student) && (
                           <input
                             type="checkbox"
                             checked={selectedStudentIds.includes(student.id)}
                             onChange={() => toggleSelectStudent(student.id)}
-                            style={{ cursor: 'pointer', transform: 'scale(1.1)' }}
+                            style={{ cursor: 'pointer', flexShrink: 0 }}
                           />
                         )}
                         {student.photo ? (
-                          <img
-                            src={student.photo}
-                            alt=""
-                            style={{
-                              width: '36px',
-                              height: '38px',
-                              borderRadius: '8px',
-                              objectFit: 'cover',
-                              border: '1.5px solid rgba(79, 70, 229, 0.4)',
-                              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.25)',
-                              flexShrink: 0,
-                            }}
-                          />
+                          <img src={student.photo} alt="" className="student-card-avatar" />
                         ) : (
-                          <div
-                            style={{
-                              width: '36px',
-                              height: '38px',
-                              borderRadius: '8px',
-                              background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(6, 182, 212, 0.2))',
-                              border: '1.5px solid rgba(79, 70, 229, 0.3)',
-                              color: '#818cf8',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontWeight: '800',
-                              fontSize: '0.95rem',
-                              flexShrink: 0,
-                            }}
-                          >
+                          <div className="student-card-avatar-fallback">
                             {student.first_name?.[0]?.toUpperCase() || 'S'}
                           </div>
                         )}
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
-                            {student.full_name}
-                          </div>
-                          <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
-                            <span>Adm:</span>
-                            <span style={{ fontFamily: 'monospace', fontSize: '0.68rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 5px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
-                              {student.admission_number}
-                            </span>
-                          </div>
+                        <div className="student-card-name" title={displayName}>
+                          {displayName}
                         </div>
                       </div>
-                      <span className={`badge badge-${student.id_card_status || 'pending'}`} style={{ flexShrink: 0 }}>
+                      <span className={`badge badge-${student.id_card_status || 'pending'} student-card-status`}>
                         <span className={`pulse-dot ${isApproved ? 'active' : ''}`} style={{ width: '5px', height: '5px' }} />
                         <span>{student.id_card_status || 'Pending'}</span>
                       </span>
                     </div>
 
-                    <div style={{ background: 'var(--bg-glass)', borderRadius: 'var(--radius-sm)', padding: '0.42rem 0.6rem', marginBottom: '0.5rem', fontSize: '0.74rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>Class &amp; Section:</span>
-                        <strong style={{ color: 'var(--text-primary)' }}>
+                    <div className="student-card-adm-row">
+                      <span className="student-card-adm-label">Adm:</span>
+                      <span className="student-card-adm-chip" title={student.admission_number || 'N/A'}>
+                        {student.admission_number || 'N/A'}
+                      </span>
+                    </div>
+
+                    <div className="student-card-meta-box">
+                      <div className="student-card-meta-row">
+                        <span style={{ color: 'var(--text-muted)' }}>Class &amp; Sec:</span>
+                        <strong style={{ color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {student.section_name ? `${student.class_name || 'N/A'} - ${student.section_name}` : student.class_name || 'N/A'}
                         </strong>
                       </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <div className="student-card-meta-row">
                         <span style={{ color: 'var(--text-muted)' }}>Roll • Blood:</span>
-                        <span>
-                          <span style={{ color: 'var(--text-primary)' }}>#{student.roll_number || 'N/A'}</span>
-                          <span style={{ color: 'var(--text-muted)', margin: '0 4px' }}>•</span>
+                        <span style={{ whiteSpace: 'nowrap' }}>
+                          <span style={{ color: 'var(--text-primary)' }}>Roll - {student.roll_number || 'N/A'}</span>
+                          <span style={{ color: 'var(--text-muted)', margin: '0 3px' }}>•</span>
                           <strong style={{ color: '#fb7185' }}>{student.blood_group || 'N/A'}</strong>
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.25rem', paddingTop: '0.48rem', borderTop: '1px solid var(--border-subtle)', flexWrap: 'wrap' }}>
+                  <div className="student-card-actions">
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
@@ -1345,43 +1374,44 @@ export const SchoolStudents = () => {
                       title="Edit Student Details"
                       aria-label={`Edit ${student.full_name}`}
                       style={{
-                        padding: '0.35rem 0.55rem',
                         color: 'var(--primary)',
                         borderColor: 'rgba(var(--primary-rgb, 79, 70, 229), 0.35)',
                         background: 'rgba(var(--primary-rgb, 79, 70, 229), 0.08)',
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
+                        flexShrink: 0,
                       }}
                     >
-                      <Edit2 size={14} />
+                      <Edit2 size={13} />
                     </button>
                     <button
                       className="btn btn-secondary btn-sm"
                       onClick={() => setPreviewStudent(student)}
-                      style={{ flex: 1, minWidth: '85px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}
+                      style={{ flex: 1, minWidth: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.28rem' }}
                     >
-                      <Eye size={14} /> ID Card
+                      <Eye size={13} /> ID Card
                     </button>
                     {['delivered', 'completed'].includes(student.id_card_status) ? (
                       <div
                         style={{
                           flex: 1,
-                          minWidth: '85px',
-                          display: 'flex',
+                          minWidth: 0,
+                          display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: '0.35rem',
-                          fontSize: '0.75rem',
+                          gap: '0.25rem',
+                          fontSize: '0.7rem',
                           color: '#10b981',
                           fontWeight: '600',
                           background: 'rgba(16, 185, 129, 0.1)',
                           border: '1px solid rgba(16, 185, 129, 0.25)',
                           borderRadius: '6px',
-                          padding: '0.35rem 0.5rem'
+                          padding: '0.22rem 0.4rem',
+                          whiteSpace: 'nowrap',
                         }}
                       >
-                        <CheckCircle2 size={13} /> {student.id_card_status === 'completed' ? 'Completed' : 'Delivered'}
+                        <CheckCircle2 size={12} /> {student.id_card_status === 'completed' ? 'Completed' : 'Delivered'}
                       </div>
                     ) : student.id_card_status === 'printed' ? (
                       <button
@@ -1390,28 +1420,27 @@ export const SchoolStudents = () => {
                         disabled={statusUpdating === student.id}
                         style={{
                           flex: 1,
-                          minWidth: '75px',
-                          display: 'flex',
+                          minWidth: 0,
+                          display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: '0.35rem',
-                          fontSize: '0.78rem',
+                          gap: '0.25rem',
                           background: '#10b981',
                           borderColor: '#10b981',
                           color: '#fff',
-                          fontWeight: '600'
+                          fontWeight: '600',
                         }}
                       >
-                        <Truck size={13} /> Deliver
+                        <Truck size={12} /> Deliver
                       </button>
                     ) : student.id_card_status === 'approved' ? (
                       <button
                         className="btn btn-primary btn-sm"
                         onClick={() => setPrintQueue([student])}
                         disabled={statusUpdating === student.id}
-                        style={{ flex: 1, minWidth: '75px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem', fontSize: '0.78rem' }}
+                        style={{ flex: 1, minWidth: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}
                       >
-                        <Printer size={13} /> Printed
+                        <Printer size={12} /> Printed
                       </button>
                     ) : null}
                   </div>
@@ -1421,7 +1450,15 @@ export const SchoolStudents = () => {
           </div>
         );
 
-        if (filteredStudents.length === 0) {
+        if (pageLoading && paginatedStudents.length === 0) {
+          return (
+            <div className="glass-card" style={{ padding: '2.5rem 1.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+              Loading students...
+            </div>
+          );
+        }
+
+        if (paginatedStudents.length === 0) {
           return (
             <div className="glass-card" style={{ padding: '3rem 1.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
               <GraduationCap size={40} style={{ margin: '0 auto 0.75rem', color: 'var(--text-muted)' }} />
@@ -1438,7 +1475,7 @@ export const SchoolStudents = () => {
             {viewMode === 'table' ? renderTable(paginatedStudents) : renderCards(paginatedStudents)}
             <Pagination
               currentPage={safeCurrentPage}
-              totalItems={filteredStudents.length}
+              totalItems={totalFilteredCount}
               pageSize={PAGE_SIZE}
               onPageChange={handlePageChange}
               itemLabel="students"

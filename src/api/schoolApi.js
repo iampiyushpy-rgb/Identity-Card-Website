@@ -34,6 +34,7 @@ export const schoolApi = {
 
   // Students
   getStudents: (params = {}) => axiosInstance.get('/students/', { params: withFullList(params) }),
+  getStudentSummary: () => axiosInstance.get('/students/summary/'),
   getStudent: (id) => axiosInstance.get(`/students/${id}/`),
   updateStudent: (id, data) => axiosInstance.patch(`/students/${id}/`, data),
   deleteStudent: (id) => axiosInstance.delete(`/students/${id}/`),

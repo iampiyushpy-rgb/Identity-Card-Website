@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { fillSvgPlaceholders, resolveStudentFieldValue } from '../utils/svgTemplateParser';
+import { fillSvgPlaceholders, resolveStudentFieldValue, ensureCustomFontsLoaded } from '../utils/svgTemplateParser';
 
 const DETAIL_LIGHT_GUARD_KEYS = new Set([
   'father_name',
@@ -47,6 +47,26 @@ function getLuminance(rgb) {
 function isVeryLightColor(colorStr) {
   const rgb = parseRgbColor(colorStr);
   return rgb ? getLuminance(rgb) >= 225 : false;
+}
+
+/**
+ * Inserts line-break opportunities (<wbr />) right after commas so long
+ * comma-separated values (like addresses) wrap cleanly after ',' instead of
+ * splitting mid-word.
+ */
+function renderTextWithCommaBreaks(text) {
+  const str = String(text ?? '');
+  if (!str.includes(',')) return str;
+  return str.split(/(,\s*)/).map((token, idx) =>
+    token.startsWith(',') ? (
+      <React.Fragment key={idx}>
+        {token}
+        <wbr />
+      </React.Fragment>
+    ) : (
+      <React.Fragment key={idx}>{token}</React.Fragment>
+    )
+  );
 }
 
 /**
@@ -101,6 +121,10 @@ export const TemplateCardRenderer = ({
 
   const [dragState, setDragState] = useState(null);
   const [bgCanvasSampler, setBgCanvasSampler] = useState(null);
+
+  useEffect(() => {
+    ensureCustomFontsLoaded();
+  }, [mapping.fontFamily]);
 
   useEffect(() => {
     let cancelled = false;
@@ -347,6 +371,7 @@ export const TemplateCardRenderer = ({
       {fields.map((field) => {
         const displayValue = resolveStudentFieldValue(field.fieldKey, student, school, showPlaceholders);
         if (!displayValue && !interactive) return null;
+        const formattedValue = renderTextWithCommaBreaks(displayValue);
 
         const fontSizePx = Math.max(4.5, Number(((cardHeight * (field.fontSizePct || 2.8)) / 100).toFixed(1)));
         const isSelected = interactive && selectedId === field.id;
@@ -416,7 +441,8 @@ export const TemplateCardRenderer = ({
               padding: interactive ? '1px 3px' : 0,
               minWidth: interactive && !displayValue ? '28px' : undefined,
               minHeight: interactive && !displayValue ? '1.25em' : undefined,
-              wordBreak: 'break-word',
+              wordBreak: 'normal',
+              overflowWrap: 'break-word',
             }}
           >
             {field.showLabel && field.label ? (
@@ -425,11 +451,11 @@ export const TemplateCardRenderer = ({
                   {field.label}:
                 </span>
                 <span style={{ color: resolvedValueColor }}>
-                  {displayValue}
+                  {formattedValue}
                 </span>
               </>
             ) : (
-              displayValue
+              formattedValue
             )}
           </div>
         );

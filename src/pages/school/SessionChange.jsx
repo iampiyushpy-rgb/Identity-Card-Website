@@ -78,19 +78,9 @@ export const SessionChange = () => {
         setTargetSession('');
       }
 
-      if (clsList.length > 0) {
-        setSourceClass(clsList[0].id);
-        // Default target class to next class in order if available
-        if (clsList.length > 1) {
-          setTargetClass(clsList[1].id);
-          const defaultSec = secList.find((sec) => String(sec.class_level) === String(clsList[1].id));
-          if (defaultSec) setTargetSection(defaultSec.id);
-        } else {
-          setTargetClass(clsList[0].id);
-          const defaultSec = secList.find((sec) => String(sec.class_level) === String(clsList[0].id));
-          if (defaultSec) setTargetSection(defaultSec.id);
-        }
-      }
+      setSourceClass('');
+      setTargetClass('');
+      setTargetSection('');
     } catch (err) {
       console.error('Failed to load session rollover metadata:', err);
       setErrorMessage('Failed to load academic sessions or class roster.');
@@ -112,15 +102,6 @@ export const SessionChange = () => {
   const handleSourceClassChange = (newClassId) => {
     setSourceClass(newClassId);
     setSelectedStudentIds([]);
-    // Auto-advance target class to next grade level if available
-    const currentIdx = classes.findIndex((c) => String(c.id) === String(newClassId));
-    if (currentIdx !== -1 && currentIdx + 1 < classes.length) {
-      const nextClassId = classes[currentIdx + 1].id;
-      setTargetClass(nextClassId);
-      const nextSec = sections.find((sec) => String(sec.class_level) === String(nextClassId));
-      if (nextSec) setTargetSection(nextSec.id);
-      else setTargetSection('');
-    }
   };
 
   const handleCreateSession = async (nameToCreate) => {
@@ -163,20 +144,23 @@ export const SessionChange = () => {
     }
   };
 
-  // Eligible students in source session and class
-  const eligibleStudents = allStudents.filter((s) => {
-    const matchSession =
-      !sourceSession ||
-      (sourceSession === '__UNASSIGNED__'
-        ? !s.current_session
-        : String(s.current_session) === String(sourceSession));
-    const matchClass = !sourceClass || String(s.current_class) === String(sourceClass);
-    return matchSession && matchClass;
-  });
+  // Eligible students in source session and class (only once user picks a Source Class Grade)
+  const eligibleStudents = !sourceClass
+    ? []
+    : allStudents.filter((s) => {
+        const matchSession =
+          !sourceSession ||
+          (sourceSession === '__UNASSIGNED__'
+            ? !s.current_session
+            : String(s.current_session) === String(sourceSession));
+        const matchClass =
+          sourceClass === '__ALL__' || String(s.current_class) === String(sourceClass);
+        return matchSession && matchClass;
+      });
 
-  const targetClassSections = sections.filter(
-    (sec) => !targetClass || String(sec.class_level) === String(targetClass)
-  );
+  const targetClassSections = targetClass
+    ? sections.filter((sec) => String(sec.class_level) === String(targetClass))
+    : [];
 
   const handleSelectAll = (e) => {
     if (e.target.checked) {
@@ -328,7 +312,8 @@ export const SessionChange = () => {
                 value={sourceClass}
                 onChange={(e) => handleSourceClassChange(e.target.value)}
               >
-                <option value="">All Classes</option>
+                <option value="">Select Class Grade...</option>
+                <option value="__ALL__">All Classes</option>
                 {classes.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -475,11 +460,8 @@ export const SessionChange = () => {
                 className="form-control"
                 value={targetClass}
                 onChange={(e) => {
-                  const newTargetClass = e.target.value;
-                  setTargetClass(newTargetClass);
-                  const firstSec = sections.find((sec) => String(sec.class_level) === String(newTargetClass));
-                  if (firstSec) setTargetSection(firstSec.id);
-                  else setTargetSection('');
+                  setTargetClass(e.target.value);
+                  setTargetSection('');
                 }}
                 required
               >
@@ -493,17 +475,21 @@ export const SessionChange = () => {
             </div>
             <div className="form-group form-grid-full" style={{ marginBottom: 0 }}>
               <label className="form-label">
-                Target Section {targetClassSections.length > 0 ? '*' : '(Optional — No sections in class)'}
+                Target Section {!targetClass || targetClassSections.length > 0 ? '*' : '(Optional — No sections in class)'}
               </label>
               <select
                 className="form-control"
                 value={targetSection}
                 onChange={(e) => setTargetSection(e.target.value)}
                 required={targetClassSections.length > 0}
-                disabled={targetClassSections.length === 0}
+                disabled={!targetClass || targetClassSections.length === 0}
               >
                 <option value="">
-                  {targetClassSections.length > 0 ? 'Select Section...' : 'No sections configured for this class'}
+                  {!targetClass
+                    ? 'Select Target Class first...'
+                    : targetClassSections.length > 0
+                    ? 'Select Section...'
+                    : 'No sections configured for this class'}
                 </option>
                 {targetClassSections.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -516,26 +502,42 @@ export const SessionChange = () => {
         </div>
       </div>
 
-      {/* Student Selection Table */}
-      <div className="section-header">
-        <h2>
-          Select Students to Promote ({selectedStudentIds.length} of {eligibleStudents.length} selected)
-        </h2>
-        <button
-          className="btn btn-primary"
-          onClick={handlePromote}
-          disabled={submitting || selectedStudentIds.length === 0}
+      {/* Student Selection Table (Shown only after selecting a Source Class Grade) */}
+      {!sourceClass ? (
+        <div
+          className="glass-card"
+          style={{
+            padding: '1.35rem',
+            textAlign: 'center',
+            color: 'var(--text-secondary)',
+            fontSize: '0.86rem',
+          }}
         >
-          <ArrowRight size={16} /> {submitting ? 'Promoting...' : `Promote (${selectedStudentIds.length}) Students`}
-        </button>
-      </div>
+          Select a <strong>Source Class Grade</strong> above to load students for promotion.
+        </div>
+      ) : (
+        <>
+          <div className="section-header">
+            <h2>
+              Select Students to Promote ({selectedStudentIds.length} of {eligibleStudents.length} selected)
+            </h2>
+            <button
+              className="btn btn-primary"
+              onClick={handlePromote}
+              disabled={submitting || selectedStudentIds.length === 0}
+            >
+              <ArrowRight size={16} /> {submitting ? 'Promoting...' : `Promote (${selectedStudentIds.length}) Students`}
+            </button>
+          </div>
 
-      <Table
-        columns={columns}
-        data={eligibleStudents}
-        loading={loading}
-        emptyMessage="No students found in selected source session and class."
-      />
+          <Table
+            columns={columns}
+            data={eligibleStudents}
+            loading={loading}
+            emptyMessage="No students found in selected source session and class."
+          />
+        </>
+      )}
     </div>
   );
 };

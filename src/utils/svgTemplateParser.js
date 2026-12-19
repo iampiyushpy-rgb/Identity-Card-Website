@@ -3,8 +3,11 @@
  * data placeholders/labels and photo frames, and resolving student values.
  */
 
+export const CUSTOM_SYSTEM_FONTS_KEY = 'idcard_custom_system_fonts_v1';
+
 export const ID_CARD_FONT_OPTIONS = [
   { label: 'Inter (Default)', value: '"Inter", system-ui, sans-serif' },
+  { label: 'System Font (OS Default)', value: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
   { label: 'Poppins', value: '"Poppins", sans-serif' },
   { label: 'Roboto', value: '"Roboto", sans-serif' },
   { label: 'Montserrat', value: '"Montserrat", sans-serif' },
@@ -18,6 +21,50 @@ export const ID_CARD_FONT_OPTIONS = [
   { label: 'Times New Roman', value: '"Times New Roman", Times, serif' },
   { label: 'Roboto Mono (Monospace)', value: '"Roboto Mono", "Courier New", monospace' },
 ];
+
+export const loadCustomSystemFonts = () => {
+  try {
+    const raw = localStorage.getItem(CUSTOM_SYSTEM_FONTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((f) => f && f.label && f.value) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const ensureCustomFontsLoaded = (fontsList = null) => {
+  if (typeof document === 'undefined') return;
+  const fonts = fontsList || loadCustomSystemFonts();
+  const styleId = 'idcard-custom-system-fonts';
+  let styleEl = document.getElementById(styleId);
+  const faceCss = fonts
+    .filter((f) => f.dataUrl && f.familyName)
+    .map(
+      (f) =>
+        `@font-face { font-family: "${String(f.familyName).replace(/"/g, '')}"; src: url("${f.dataUrl}"); font-display: swap; }`
+    )
+    .join('\n');
+  if (!faceCss) {
+    if (styleEl) styleEl.textContent = '';
+    return;
+  }
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = styleId;
+    document.head.appendChild(styleEl);
+  }
+  styleEl.textContent = faceCss;
+};
+
+export const saveCustomSystemFonts = (fonts) => {
+  try {
+    localStorage.setItem(CUSTOM_SYSTEM_FONTS_KEY, JSON.stringify(fonts));
+  } catch {
+    // ignore storage quota errors
+  }
+  ensureCustomFontsLoaded(fonts);
+};
 
 export const STUDENT_FIELD_OPTIONS = [
   { key: 'full_name', label: 'Student Name' },

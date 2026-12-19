@@ -14,6 +14,9 @@ import {
   SlidersHorizontal,
   ArrowLeftRight,
   RotateCcw,
+  ChevronLeft,
+  ChevronRight,
+  Edit2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -40,6 +43,8 @@ const CARD_SIZE_PRESETS = [
   { id: 'custom', label: 'Custom Size (mm)' },
 ];
 
+const FIXED_PAGE_MARGIN_MM = 3;
+
 const DEFAULT_PAGE_SETUP = {
   pagePreset: 'A4',
   pageWidthMm: 210,
@@ -47,8 +52,8 @@ const DEFAULT_PAGE_SETUP = {
   orientation: 'portrait',
   cardWidthMm: 54,
   cardHeightMm: 86,
-  marginMm: 6,
-  gapMm: 4,
+  rowGapMm: 4,
+  colGapMm: 4,
 };
 
 const clampNum = (value, min, max, fallback) => {
@@ -62,6 +67,7 @@ const loadStoredPageSetup = () => {
     const raw = localStorage.getItem(PAGE_SETUP_STORAGE_KEY);
     if (!raw) return { hasSaved: false, setup: DEFAULT_PAGE_SETUP };
     const parsed = JSON.parse(raw);
+    const legacyGap = clampNum(parsed.gapMm, 0, 30, 4);
     return {
       hasSaved: true,
       setup: {
@@ -71,8 +77,8 @@ const loadStoredPageSetup = () => {
         orientation: parsed.orientation === 'landscape' ? 'landscape' : 'portrait',
         cardWidthMm: clampNum(parsed.cardWidthMm, 25, 300, 54),
         cardHeightMm: clampNum(parsed.cardHeightMm, 25, 400, 86),
-        marginMm: clampNum(parsed.marginMm, 0, 35, 6),
-        gapMm: clampNum(parsed.gapMm, 0, 30, 4),
+        rowGapMm: clampNum(parsed.rowGapMm ?? legacyGap, 0, 30, 4),
+        colGapMm: clampNum(parsed.colGapMm ?? legacyGap, 0, 30, 4),
       },
     };
   } catch {
@@ -85,23 +91,25 @@ const computePrintSheetLayout = (setup, activeSide) => {
   const sheetH = clampNum(setup.pageHeightMm, 40, 800, 297);
   const cardW = clampNum(setup.cardWidthMm, 25, 300, 54);
   const cardH = clampNum(setup.cardHeightMm, 25, 400, 86);
-  const margin = clampNum(setup.marginMm, 0, 35, 6);
-  const gap = clampNum(setup.gapMm, 0, 30, 4);
+  const margin = FIXED_PAGE_MARGIN_MM;
+  const rowGap = clampNum(setup.rowGapMm ?? setup.gapMm, 0, 30, 4);
+  const colGap = clampNum(setup.colGapMm ?? setup.gapMm, 0, 30, 4);
 
   const availW = Math.max(10, sheetW - 2 * margin);
   const availH = Math.max(10, sheetH - 2 * margin);
   const cardExceedsPage = cardW > availW + 0.2 || cardH > availH + 0.2;
 
   if (activeSide !== 'both') {
-    const cols = Math.max(1, Math.floor((availW + gap) / (cardW + gap)));
-    const rows = Math.max(1, Math.floor((availH + gap) / (cardH + gap)));
+    const cols = Math.max(1, Math.floor((availW + colGap) / (cardW + colGap)));
+    const rows = Math.max(1, Math.floor((availH + rowGap) / (cardH + rowGap)));
     return {
       sheetW,
       sheetH,
       cardW,
       cardH,
       margin,
-      gap,
+      rowGap,
+      colGap,
       cols,
       rows,
       perPage: cols * rows,
@@ -110,19 +118,20 @@ const computePrintSheetLayout = (setup, activeSide) => {
     };
   }
 
-  const pairRowW = cardW * 2 + gap;
-  const pairColH = cardH * 2 + gap;
+  const pairRowW = cardW * 2 + colGap;
+  const pairColH = cardH * 2 + rowGap;
 
   if (pairRowW <= availW + 0.1 && cardH <= availH + 0.1) {
-    const cols = Math.max(1, Math.floor((availW + gap) / (pairRowW + gap)));
-    const rows = Math.max(1, Math.floor((availH + gap) / (cardH + gap)));
+    const cols = Math.max(1, Math.floor((availW + colGap) / (pairRowW + colGap)));
+    const rows = Math.max(1, Math.floor((availH + rowGap) / (cardH + rowGap)));
     return {
       sheetW,
       sheetH,
       cardW,
       cardH,
       margin,
-      gap,
+      rowGap,
+      colGap,
       cols,
       rows,
       perPage: cols * rows,
@@ -132,15 +141,16 @@ const computePrintSheetLayout = (setup, activeSide) => {
   }
 
   if (cardW <= availW + 0.1 && pairColH <= availH + 0.1) {
-    const cols = Math.max(1, Math.floor((availW + gap) / (cardW + gap)));
-    const rows = Math.max(1, Math.floor((availH + gap) / (pairColH + gap)));
+    const cols = Math.max(1, Math.floor((availW + colGap) / (cardW + colGap)));
+    const rows = Math.max(1, Math.floor((availH + rowGap) / (pairColH + rowGap)));
     return {
       sheetW,
       sheetH,
       cardW,
       cardH,
       margin,
-      gap,
+      rowGap,
+      colGap,
       cols,
       rows,
       perPage: cols * rows,
@@ -149,15 +159,16 @@ const computePrintSheetLayout = (setup, activeSide) => {
     };
   }
 
-  const cols = Math.max(1, Math.floor((availW + gap) / (cardW + gap)));
-  const rows = Math.max(1, Math.floor((availH + gap) / (cardH + gap)));
+  const cols = Math.max(1, Math.floor((availW + colGap) / (cardW + colGap)));
+  const rows = Math.max(1, Math.floor((availH + rowGap) / (cardH + rowGap)));
   return {
     sheetW,
     sheetH,
     cardW,
     cardH,
     margin,
-    gap,
+    rowGap,
+    colGap,
     cols,
     rows,
     perPage: cols * rows,
@@ -251,116 +262,116 @@ const IDCardPassPair = ({
                   transformOrigin: 'top left',
                 }}
               >
-              <div
-                className="id-card-header"
-                style={{
-                  background: 'var(--id-header-gradient, linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%))',
-                  position: 'relative',
-                  overflow: 'hidden',
-                }}
-              >
-                <div className="header-meta-row" style={{ justifyContent: 'center', position: 'relative', zIndex: 2 }}>
-                  {sessionName && <span className="session-badge">SESSION {sessionName}</span>}
+                <div
+                  className="id-card-header"
+                  style={{
+                    background: 'var(--id-header-gradient, linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%))',
+                    position: 'relative',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div className="header-meta-row" style={{ justifyContent: 'center', position: 'relative', zIndex: 2 }}>
+                    {sessionName && <span className="session-badge">SESSION {sessionName}</span>}
+                  </div>
+                  <div className="id-card-school-name" style={{ position: 'relative', zIndex: 2 }}>{schoolName}</div>
                 </div>
-                <div className="id-card-school-name" style={{ position: 'relative', zIndex: 2 }}>{schoolName}</div>
-              </div>
 
-              <div className="id-card-photo-container" style={{ position: 'relative', zIndex: 3 }}>
-                <div className="photo-frame-wrap">
-                  {person.photo ? (
-                    <img
-                      src={person.photo}
-                      alt={personName}
-                      className="id-card-photo"
-                    />
+                <div className="id-card-photo-container" style={{ position: 'relative', zIndex: 3 }}>
+                  <div className="photo-frame-wrap">
+                    {person.photo ? (
+                      <img
+                        src={person.photo}
+                        alt={personName}
+                        className="id-card-photo"
+                      />
+                    ) : (
+                      <div
+                        className="id-card-photo fallback-avatar"
+                        style={{
+                          color: 'var(--primary, #4f46e5)',
+                          background: 'var(--primary-light, rgba(79, 70, 229, 0.15))',
+                        }}
+                      >
+                        {person.first_name ? person.first_name[0].toUpperCase() : 'S'}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="id-card-student-name">{personName}</div>
+                <div className="id-card-student-tag" style={{ color: 'var(--primary, #4f46e5)' }}>
+                  {isTeacher
+                    ? teacherDesignation
+                    : sectionName
+                      ? `${className} • Section ${sectionName}`
+                      : className}
+                </div>
+
+                <div className="id-card-details">
+                  {isTeacher ? (
+                    <>
+                      <div className="id-card-row">
+                        <span className="id-card-label">Employee ID:</span>
+                        <span className="id-card-val monospace-val">{admissionNo}</span>
+                      </div>
+                      <div className="id-card-row">
+                        <span className="id-card-label">Designation:</span>
+                        <span className="id-card-val">{teacherDesignation}</span>
+                      </div>
+                      <div className="id-card-row">
+                        <span className="id-card-label">Qualification:</span>
+                        <span className="id-card-val">{teacherQualification}</span>
+                      </div>
+                      <div className="id-card-row">
+                        <span className="id-card-label">Date of Birth:</span>
+                        <span className="id-card-val">{dob}</span>
+                      </div>
+                      <div className="id-card-row">
+                        <span className="id-card-label">Blood Group:</span>
+                        <span className="id-card-val blood-group-val">{bloodGroup}</span>
+                      </div>
+                      <div className="id-card-row">
+                        <span className="id-card-label">Contact Phone:</span>
+                        <span className="id-card-val monospace-val">{emergencyPhone}</span>
+                      </div>
+                    </>
                   ) : (
-                    <div
-                      className="id-card-photo fallback-avatar"
-                      style={{
-                        color: 'var(--primary, #4f46e5)',
-                        background: 'var(--primary-light, rgba(79, 70, 229, 0.15))',
-                      }}
-                    >
-                      {person.first_name ? person.first_name[0].toUpperCase() : 'S'}
-                    </div>
+                    <>
+                      <div className="id-card-row">
+                        <span className="id-card-label">Admission No:</span>
+                        <span className="id-card-val monospace-val">{admissionNo}</span>
+                      </div>
+                      <div className="id-card-row">
+                        <span className="id-card-label">Roll Number:</span>
+                        <span className="id-card-val">{rollNo}</span>
+                      </div>
+                      <div className="id-card-row">
+                        <span className="id-card-label">Date of Birth:</span>
+                        <span className="id-card-val">{dob}</span>
+                      </div>
+                      <div className="id-card-row">
+                        <span className="id-card-label">Blood Group:</span>
+                        <span className="id-card-val blood-group-val">{bloodGroup}</span>
+                      </div>
+                      <div className="id-card-row">
+                        <span className="id-card-label">Parent / Guardian:</span>
+                        <span className="id-card-val truncate-text">{guardian}</span>
+                      </div>
+                      <div className="id-card-row">
+                        <span className="id-card-label">Emergency Phone:</span>
+                        <span className="id-card-val monospace-val">{emergencyPhone}</span>
+                      </div>
+                    </>
                   )}
                 </div>
-              </div>
 
-              <div className="id-card-student-name">{personName}</div>
-              <div className="id-card-student-tag" style={{ color: 'var(--primary, #4f46e5)' }}>
-                {isTeacher
-                  ? teacherDesignation
-                  : sectionName
-                  ? `${className} • Section ${sectionName}`
-                  : className}
-              </div>
-
-              <div className="id-card-details">
-                {isTeacher ? (
-                  <>
-                    <div className="id-card-row">
-                      <span className="id-card-label">Employee ID:</span>
-                      <span className="id-card-val monospace-val">{admissionNo}</span>
-                    </div>
-                    <div className="id-card-row">
-                      <span className="id-card-label">Designation:</span>
-                      <span className="id-card-val">{teacherDesignation}</span>
-                    </div>
-                    <div className="id-card-row">
-                      <span className="id-card-label">Qualification:</span>
-                      <span className="id-card-val">{teacherQualification}</span>
-                    </div>
-                    <div className="id-card-row">
-                      <span className="id-card-label">Date of Birth:</span>
-                      <span className="id-card-val">{dob}</span>
-                    </div>
-                    <div className="id-card-row">
-                      <span className="id-card-label">Blood Group:</span>
-                      <span className="id-card-val blood-group-val">{bloodGroup}</span>
-                    </div>
-                    <div className="id-card-row">
-                      <span className="id-card-label">Contact Phone:</span>
-                      <span className="id-card-val monospace-val">{emergencyPhone}</span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="id-card-row">
-                      <span className="id-card-label">Admission No:</span>
-                      <span className="id-card-val monospace-val">{admissionNo}</span>
-                    </div>
-                    <div className="id-card-row">
-                      <span className="id-card-label">Roll Number:</span>
-                      <span className="id-card-val">{rollNo}</span>
-                    </div>
-                    <div className="id-card-row">
-                      <span className="id-card-label">Date of Birth:</span>
-                      <span className="id-card-val">{dob}</span>
-                    </div>
-                    <div className="id-card-row">
-                      <span className="id-card-label">Blood Group:</span>
-                      <span className="id-card-val blood-group-val">{bloodGroup}</span>
-                    </div>
-                    <div className="id-card-row">
-                      <span className="id-card-label">Parent / Guardian:</span>
-                      <span className="id-card-val truncate-text">{guardian}</span>
-                    </div>
-                    <div className="id-card-row">
-                      <span className="id-card-label">Emergency Phone:</span>
-                      <span className="id-card-val monospace-val">{emergencyPhone}</span>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <div className="id-card-footer" style={{ justifyContent: 'center', textAlign: 'center', position: 'relative', zIndex: 3 }}>
-                <div className="signatory-box" style={{ textAlign: 'center' }}>
-                  <div className="signature-line" style={{ margin: '0 auto 0.2rem' }} />
-                  <div className="signatory-title">{authorityTitle}</div>
-                  <div className="signatory-name">{principalName}</div>
+                <div className="id-card-footer" style={{ justifyContent: 'center', textAlign: 'center', position: 'relative', zIndex: 3 }}>
+                  <div className="signatory-box" style={{ textAlign: 'center' }}>
+                    <div className="signature-line" style={{ margin: '0 auto 0.2rem' }} />
+                    <div className="signatory-title">{authorityTitle}</div>
+                    <div className="signatory-name">{principalName}</div>
+                  </div>
                 </div>
-              </div>
               </div>
             </div>
           )}
@@ -403,42 +414,42 @@ const IDCardPassPair = ({
                   transformOrigin: 'top left',
                 }}
               >
-              <div className="id-card-magnetic-stripe" />
+                <div className="id-card-magnetic-stripe" />
 
-              <div className="back-card-header">
-                <div className="back-institution-title">{schoolName}</div>
-                <div className="back-pass-label">OFFICIAL PASS REGULATIONS</div>
-              </div>
-
-              <div className="back-card-content">
-                <div className="back-rules-box">
-                  <ul className="back-rules-list">
-                    {[
-                      'This identity card is institutional property and must be carried during school hours.',
-                      'Non-transferable; any misuse or tampering renders the pass invalid.',
-                      'Loss of pass must be reported immediately to the administrative office.',
-                      'If found, please drop into any post box or return to the campus address below.',
-                    ].map((rule, idx) => (
-                      <li key={idx}>{rule}</li>
-                    ))}
-                  </ul>
+                <div className="back-card-header">
+                  <div className="back-institution-title">{schoolName}</div>
+                  <div className="back-pass-label">OFFICIAL PASS REGULATIONS</div>
                 </div>
 
-                <div className="back-meta-box">
-                  <div className="back-meta-item">
-                    <MapPin size={13} className="meta-icon" />
-                    <span>{schoolAddress}</span>
+                <div className="back-card-content">
+                  <div className="back-rules-box">
+                    <ul className="back-rules-list">
+                      {[
+                        'This identity card is institutional property and must be carried during school hours.',
+                        'Non-transferable; any misuse or tampering renders the pass invalid.',
+                        'Loss of pass must be reported immediately to the administrative office.',
+                        'If found, please drop into any post box or return to the campus address below.',
+                      ].map((rule, idx) => (
+                        <li key={idx}>{rule}</li>
+                      ))}
+                    </ul>
                   </div>
-                  <div className="back-meta-item">
-                    <Phone size={13} className="meta-icon" />
-                    <span>Emergency Dispatch: {emergencyPhone}</span>
+
+                  <div className="back-meta-box">
+                    <div className="back-meta-item">
+                      <MapPin size={13} className="meta-icon" />
+                      <span>{schoolAddress}</span>
+                    </div>
+                    <div className="back-meta-item">
+                      <Phone size={13} className="meta-icon" />
+                      <span>Emergency Dispatch: {emergencyPhone}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="back-card-footer" style={{ justifyContent: 'center' }}>
-                <span>Pass ID: <strong>{admissionNo}</strong></span>
-              </div>
+                <div className="back-card-footer" style={{ justifyContent: 'center' }}>
+                  <span>Pass ID: <strong>{admissionNo}</strong></span>
+                </div>
               </div>
             </div>
           )}
@@ -453,13 +464,21 @@ export const IDCardPreviewModal = ({
   onClose,
   student = null,
   students = null,
+  studentsList = null,
+  onSelectStudent = null,
+  onApproveStudent = null,
+  onEditStudent = null,
+  approvingStudentId = null,
   school,
   targetType = 'student',
   onMarkPrinted = null,
 }) => {
   const { user, role } = useAuth();
   const navigate = useNavigate();
+  const isTeacherViewer = role === 'teacher';
+  const canUsePageSetup = !isTeacherViewer && role !== 'school';
   const [activeSide, setActiveSide] = useState('both'); // 'front', 'back', 'both'
+  const effectiveSide = isTeacherViewer ? 'front' : activeSide;
   const [schoolTemplate, setSchoolTemplate] = useState(null);
   const [markingPrinted, setMarkingPrinted] = useState(false);
   const [showPageSetup, setShowPageSetup] = useState(false);
@@ -472,6 +491,16 @@ export const IDCardPreviewModal = ({
     if (student) return [student];
     return [];
   }, [students, student]);
+
+  const navItems = useMemo(() => {
+    if (Array.isArray(studentsList) && studentsList.length > 0) return studentsList;
+    return items;
+  }, [studentsList, items]);
+
+  const navIndex = useMemo(() => {
+    if (!student || navItems.length === 0) return -1;
+    return navItems.findIndex((item) => String(item.id) === String(student.id));
+  }, [navItems, student]);
 
   const isTeacher = targetType === 'teacher';
   const isBatch = items.length > 1;
@@ -496,7 +525,7 @@ export const IDCardPreviewModal = ({
   };
 
   useEffect(() => {
-    if (isOpen && items.length > 0) {
+    if (isOpen && items.length > 0 && canUsePageSetup) {
       document.body.classList.add('has-print-portal');
     } else {
       document.body.classList.remove('has-print-portal');
@@ -504,7 +533,7 @@ export const IDCardPreviewModal = ({
     return () => {
       document.body.classList.remove('has-print-portal');
     };
-  }, [isOpen, items.length]);
+  }, [isOpen, items.length, canUsePageSetup]);
 
   useEffect(() => {
     let cancelled = false;
@@ -534,20 +563,21 @@ export const IDCardPreviewModal = ({
   }, [isOpen, schoolId, targetType, userEditedPageSetup]);
 
   const printLayout = useMemo(
-    () => computePrintSheetLayout(pageSetup, activeSide),
-    [pageSetup, activeSide]
+    () => computePrintSheetLayout(pageSetup, effectiveSide),
+    [pageSetup, effectiveSide]
   );
 
   const printPages = useMemo(() => {
+    if (!canUsePageSetup) return [];
     const slots = [];
-    if (activeSide === 'both' && printLayout.fitMode === 'split') {
+    if (effectiveSide === 'both' && printLayout.fitMode === 'split') {
       items.forEach((person, idx) => {
         slots.push({ key: `${person.id || idx}-front`, person, slotSide: 'front' });
         slots.push({ key: `${person.id || idx}-back`, person, slotSide: 'back' });
       });
     } else {
       items.forEach((person, idx) => {
-        slots.push({ key: `${person.id || idx}-${activeSide}`, person, slotSide: activeSide });
+        slots.push({ key: `${person.id || idx}-${effectiveSide}`, person, slotSide: effectiveSide });
       });
     }
     const pages = [];
@@ -556,7 +586,7 @@ export const IDCardPreviewModal = ({
       pages.push(slots.slice(i, i + step));
     }
     return pages;
-  }, [items, activeSide, printLayout]);
+  }, [items, effectiveSide, printLayout, canUsePageSetup]);
 
   if (!isOpen || items.length === 0) return null;
 
@@ -638,8 +668,8 @@ export const IDCardPreviewModal = ({
       ? 260
       : 215
     : printLayout.cardW > printLayout.cardH
-    ? 280
-    : 225;
+      ? 280
+      : 225;
   const screenPreviewHeight = Math.round(
     screenPreviewBaseWidth * (printLayout.cardH / Math.max(1, printLayout.cardW))
   );
@@ -689,10 +719,22 @@ export const IDCardPreviewModal = ({
   const modalTitle = isBatch
     ? `Print ${isTeacher ? 'Teacher' : 'Student'} ID Cards (${items.length})`
     : onMarkPrinted
-    ? `Print ${isTeacher ? 'Teacher' : 'Student'} ID Card`
-    : isTeacher
-    ? 'Teacher Identity Card'
-    : 'Student Identity card';
+      ? `Print ${isTeacher ? 'Teacher' : 'Student'} ID Card`
+      : isTeacher
+        ? 'Teacher Identity Card'
+        : 'Student Identity card';
+
+  const currentPerson = items[0];
+  const currentCardStatus = String(currentPerson?.id_card_status || 'pending').toLowerCase();
+  const isCurrentCardApproved =
+    currentCardStatus === 'approved' ||
+    currentCardStatus === 'printed' ||
+    currentCardStatus === 'delivered';
+  const hasPrevCard = navIndex > 0;
+  const hasNextCard = navIndex >= 0 && navIndex < navItems.length - 1;
+  const isApprovingCurrent =
+    approvingStudentId !== null && String(approvingStudentId) === String(currentPerson?.id);
+  const hasFooterContent = isTeacherViewer || canUsePageSetup || Boolean(onMarkPrinted);
 
   return (
     <>
@@ -700,103 +742,178 @@ export const IDCardPreviewModal = ({
         isOpen={isOpen}
         onClose={onClose}
         title={modalTitle}
-        maxWidth={isBatch ? '860px' : showPageSetup ? '720px' : '640px'}
+        maxWidth={isBatch ? '860px' : isTeacherViewer ? '620px' : canUsePageSetup && showPageSetup ? '720px' : '640px'}
         footer={
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-              {`${items.length} ${isTeacher ? 'teacher' : 'student'}${items.length > 1 ? 's' : ''} • ${printLayout.perPage} ${
-                printLayout.fitMode === 'pair-row' || printLayout.fitMode === 'pair-col' ? 'pairs' : 'cards'
-              }/page • ${printPages.length} ${pageSetup.pagePreset} page${printPages.length > 1 ? 's' : ''}`}
-            </span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginLeft: 'auto' }}>
-              <button className="btn btn-secondary" onClick={onClose} disabled={markingPrinted}>
-                Close
-              </button>
-              {onMarkPrinted && (
-                <>
+          hasFooterContent ? (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '0.5rem', flexWrap: 'wrap' }}>
+              {isTeacherViewer ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                   <button
-                    className="btn btn-secondary"
-                    onClick={handleMarkOnly}
-                    disabled={markingPrinted}
-                    title="Mark selected card(s) as Printed without opening print dialog"
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => hasPrevCard && onSelectStudent?.(navItems[navIndex - 1])}
+                    disabled={!hasPrevCard || isApprovingCurrent}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
                   >
-                    <CheckCircle2 size={15} /> {markingPrinted ? 'Updating...' : 'Mark Printed Only'}
+                    <ChevronLeft size={15} /> Previous Card
                   </button>
                   <button
                     type="button"
-                    className="btn btn-primary"
-                    onClick={handlePrint}
-                    disabled={markingPrinted}
-                    title="Open browser print dialog for the selected card(s)"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => hasNextCard && onSelectStudent?.(navItems[navIndex + 1])}
+                    disabled={!hasNextCard || isApprovingCurrent}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
                   >
-                    <Printer size={16} />{' '}
-                    {isBatch ? `Print (${items.length})` : 'Print'}
+                    Next Card <ChevronRight size={15} />
                   </button>
-                </>
-              )}
+                </div>
+              ) : canUsePageSetup ? (
+                <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                  {`${items.length} ${isTeacher ? 'teacher' : 'student'}${items.length > 1 ? 's' : ''} • ${printLayout.perPage} ${printLayout.fitMode === 'pair-row' || printLayout.fitMode === 'pair-col' ? 'pairs' : 'cards'
+                    }/page • ${printPages.length} ${pageSetup.pagePreset} page${printPages.length > 1 ? 's' : ''}`}
+                </span>
+              ) : null}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginLeft: 'auto' }}>
+                {isTeacherViewer && onEditStudent && !isCurrentCardApproved && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => onEditStudent(currentPerson)}
+                    disabled={isApprovingCurrent}
+                    title="Edit Student Information"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      color: '#4f46e5',
+                      borderColor: 'rgba(79, 70, 229, 0.35)',
+                      background: 'rgba(79, 70, 229, 0.08)',
+                    }}
+                  >
+                    <Edit2 size={14} /> Edit
+                  </button>
+                )}
+                {isTeacherViewer && onApproveStudent && !isCurrentCardApproved && (
+                  <button
+                    type="button"
+                    className="btn btn-success"
+                    onClick={() => onApproveStudent(currentPerson)}
+                    disabled={isApprovingCurrent}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                  >
+                    <CheckCircle2 size={15} /> {isApprovingCurrent ? 'Approving...' : 'Approve'}
+                  </button>
+                )}
+                {!isTeacherViewer && onMarkPrinted && (
+                  <>
+                    <button
+                      className="btn btn-secondary"
+                      onClick={handleMarkOnly}
+                      disabled={markingPrinted}
+                      title="Mark selected card(s) as Printed without opening print dialog"
+                    >
+                      <CheckCircle2 size={15} /> {markingPrinted ? 'Updating...' : 'Mark Printed Only'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={handlePrint}
+                      disabled={markingPrinted}
+                      title="Open browser print dialog for the selected card(s)"
+                    >
+                      <Printer size={16} />{' '}
+                      {isBatch ? `Print (${items.length})` : 'Print'}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-          </div>
+          ) : null
         }
       >
         <div className="id-card-modal-body">
-          {/* Top Control Bar: Side Switcher, Page Setup & Template Upload */}
-          <div className="id-card-toolbar">
-            <div className="id-card-view-pills">
-              <button
-                type="button"
-                className={`id-card-pill ${activeSide === 'front' ? 'active' : ''}`}
-                onClick={() => setActiveSide('front')}
-              >
-                Front Side
-              </button>
-              <button
-                type="button"
-                className={`id-card-pill ${activeSide === 'back' ? 'active' : ''}`}
-                onClick={() => setActiveSide('back')}
-              >
-                Back Side
-              </button>
-              <button
-                type="button"
-                className={`id-card-pill ${activeSide === 'both' ? 'active' : ''}`}
-                onClick={() => setActiveSide('both')}
-              >
-                Both Sides
-              </button>
-            </div>
-
-            <div className="id-card-customizers" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${showPageSetup ? 'btn-primary' : 'btn-outline'}`}
-                onClick={() => setShowPageSetup((v) => !v)}
-                title="Configure ID card height/width and sheet size (A4, A3, Letter, Custom)"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.35rem 0.7rem', fontSize: '0.76rem' }}
-              >
-                <SlidersHorizontal size={13} />
-                <span>Page Setup</span>
-                <span style={{ fontSize: '0.68rem', opacity: 0.85 }}>
-                  ({printLayout.cardW}×{printLayout.cardH}mm • {pageSetup.pagePreset})
+          {/* Top Control Bar */}
+          {isTeacherViewer ? (
+            <div className="id-card-toolbar" style={{ justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <span className="id-card-pill active" style={{ cursor: 'default' }}>
+                  Front Side
                 </span>
-              </button>
-
-              {canManageTemplate && (
-                <button
-                  type="button"
-                  className={`btn btn-sm ${hasCustomFront || hasCustomBack ? 'btn-primary' : 'btn-outline'}`}
-                  onClick={handleOpenTemplatePage}
-                  title={isTeacher ? 'Upload Teacher SVG/PNG ID Card Template for this school' : 'Upload Student SVG/PNG ID Card Template for this school'}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.35rem 0.75rem', fontSize: '0.78rem' }}
+                <span
+                  className={`badge badge-${currentCardStatus}`}
+                  style={{ textTransform: 'capitalize', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
                 >
-                  <Upload size={13} />
-                  <span>{isTeacher ? 'Teacher Template' : 'Template'}</span>
-                </button>
+                  <span className={`pulse-dot ${isCurrentCardApproved ? 'active' : ''}`} style={{ width: '5px', height: '5px' }} />
+                  {currentPerson?.id_card_status || 'Pending'}
+                </span>
+              </div>
+              {navIndex >= 0 && navItems.length > 0 && (
+                <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                  Card {navIndex + 1} of {navItems.length}
+                </span>
               )}
             </div>
-          </div>
+          ) : (
+            <div className="id-card-toolbar">
+              <div className="id-card-view-pills">
+                <button
+                  type="button"
+                  className={`id-card-pill ${activeSide === 'front' ? 'active' : ''}`}
+                  onClick={() => setActiveSide('front')}
+                >
+                  Front Side
+                </button>
+                <button
+                  type="button"
+                  className={`id-card-pill ${activeSide === 'back' ? 'active' : ''}`}
+                  onClick={() => setActiveSide('back')}
+                >
+                  Back Side
+                </button>
+                <button
+                  type="button"
+                  className={`id-card-pill ${activeSide === 'both' ? 'active' : ''}`}
+                  onClick={() => setActiveSide('both')}
+                >
+                  Both Sides
+                </button>
+              </div>
+
+              <div className="id-card-customizers" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                {canUsePageSetup && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${showPageSetup ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={() => setShowPageSetup((v) => !v)}
+                    title="Configure ID card height/width and sheet size (A4, A3, Letter, Custom)"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.35rem 0.7rem', fontSize: '0.76rem' }}
+                  >
+                    <SlidersHorizontal size={13} />
+                    <span>Page Setup</span>
+                    <span style={{ fontSize: '0.68rem', opacity: 0.85 }}>
+                      ({printLayout.cardW}×{printLayout.cardH}mm • {pageSetup.pagePreset})
+                    </span>
+                  </button>
+                )}
+
+                {canManageTemplate && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${hasCustomFront || hasCustomBack ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={handleOpenTemplatePage}
+                    title={isTeacher ? 'Upload Teacher SVG/PNG ID Card Template for this school' : 'Upload Student SVG/PNG ID Card Template for this school'}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.35rem 0.75rem', fontSize: '0.78rem' }}
+                  >
+                    <Upload size={13} />
+                    <span>{isTeacher ? 'Teacher Template' : 'Template'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Collapsible Page Setup Panel */}
-          {showPageSetup && (
+          {canUsePageSetup && showPageSetup && (
             <div
               style={{
                 padding: '0.75rem 0.85rem',
@@ -1017,22 +1134,22 @@ export const IDCardPreviewModal = ({
 
                 <div>
                   <label style={{ display: 'block', fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>
-                    Page Margin (mm)
+                    Row Gap (mm)
                   </label>
                   <input
                     type="number"
                     min="0"
-                    max="35"
+                    max="30"
                     step="0.5"
-                    value={pageSetup.marginMm}
+                    value={pageSetup.rowGapMm}
                     onChange={(e) =>
                       updatePageSetup({
-                        marginMm: e.target.value === '' ? '' : Number(e.target.value),
+                        rowGapMm: e.target.value === '' ? '' : Number(e.target.value),
                       })
                     }
                     onBlur={() =>
                       updatePageSetup((prev) => ({
-                        marginMm: clampNum(prev.marginMm, 0, 35, 6),
+                        rowGapMm: clampNum(prev.rowGapMm, 0, 30, 4),
                       }))
                     }
                     style={{ width: '100%', padding: '0.3rem 0.45rem', fontSize: '0.74rem' }}
@@ -1041,22 +1158,22 @@ export const IDCardPreviewModal = ({
 
                 <div>
                   <label style={{ display: 'block', fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '3px' }}>
-                    Card Gap (mm)
+                    Column Gap (mm)
                   </label>
                   <input
                     type="number"
                     min="0"
                     max="30"
                     step="0.5"
-                    value={pageSetup.gapMm}
+                    value={pageSetup.colGapMm}
                     onChange={(e) =>
                       updatePageSetup({
-                        gapMm: e.target.value === '' ? '' : Number(e.target.value),
+                        colGapMm: e.target.value === '' ? '' : Number(e.target.value),
                       })
                     }
                     onBlur={() =>
                       updatePageSetup((prev) => ({
-                        gapMm: clampNum(prev.gapMm, 0, 30, 4),
+                        colGapMm: clampNum(prev.colGapMm, 0, 30, 4),
                       }))
                     }
                     style={{ width: '100%', padding: '0.3rem 0.45rem', fontSize: '0.74rem' }}
@@ -1076,11 +1193,10 @@ export const IDCardPreviewModal = ({
                   background: printLayout.cardExceedsPage
                     ? 'rgba(245, 158, 11, 0.14)'
                     : 'rgba(var(--primary-rgb, 108, 92, 231), 0.1)',
-                  border: `1px solid ${
-                    printLayout.cardExceedsPage
-                      ? 'rgba(245, 158, 11, 0.4)'
-                      : 'rgba(var(--primary-rgb, 108, 92, 231), 0.25)'
-                  }`,
+                  border: `1px solid ${printLayout.cardExceedsPage
+                    ? 'rgba(245, 158, 11, 0.4)'
+                    : 'rgba(var(--primary-rgb, 108, 92, 231), 0.25)'
+                    }`,
                   fontSize: '0.72rem',
                   color: 'var(--text-primary)',
                 }}
@@ -1103,7 +1219,7 @@ export const IDCardPreviewModal = ({
               </div>
               {printLayout.cardExceedsPage && (
                 <div style={{ fontSize: '0.7rem', color: '#f59e0b', fontWeight: 600 }}>
-                  Selected card dimensions exceed printable page area — switch Paper Size/Orientation or reduce Card Size/Margin.
+                  Selected card dimensions exceed printable page area — switch Paper Size/Orientation or reduce Card Size.
                 </div>
               )}
             </div>
@@ -1117,9 +1233,8 @@ export const IDCardPreviewModal = ({
                   person.full_name || `${person.first_name || ''} ${person.last_name || ''}`.trim();
                 const meta = isTeacher
                   ? `${person.employee_id || 'N/A'}${person.designation ? ` • ${person.designation}` : ''}`
-                  : `${person.class_name || ''}${person.section_name ? ` - ${person.section_name}` : ''}${
-                      person.admission_number ? ` • ${person.admission_number}` : ''
-                    }`;
+                  : `${person.class_name || ''}${person.section_name ? ` - ${person.section_name}` : ''}${person.admission_number ? ` • ${person.admission_number}` : ''
+                  }`;
                 return (
                   <div key={person.id || idx} className="batch-print-person-block">
                     <div className="batch-print-person-header">
@@ -1128,18 +1243,18 @@ export const IDCardPreviewModal = ({
                       </strong>
                       <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>{meta}</span>
                     </div>
-                    <div className={`id-cards-viewport side-${activeSide}`}>
+                    <div className={`id-cards-viewport side-${effectiveSide}`}>
                       <IDCardPassPair
                         person={person}
                         school={school}
                         user={user}
                         isTeacher={isTeacher}
-                        activeSide={activeSide}
+                        activeSide={effectiveSide}
                         schoolTemplate={schoolTemplate}
                         hasCustomFront={hasCustomFront}
                         hasCustomBack={hasCustomBack}
-                        cardWidth={screenPreviewBaseWidth}
-                        cardHeight={screenPreviewHeight}
+                        cardWidth={canUsePageSetup ? screenPreviewBaseWidth : 256}
+                        cardHeight={canUsePageSetup ? screenPreviewHeight : null}
                       />
                     </div>
                   </div>
@@ -1148,18 +1263,18 @@ export const IDCardPreviewModal = ({
             </div>
           ) : (
             <div className="printable-area">
-              <div className={`id-cards-viewport side-${activeSide}`}>
+              <div className={`id-cards-viewport side-${effectiveSide}`}>
                 <IDCardPassPair
                   person={items[0]}
                   school={school}
                   user={user}
                   isTeacher={isTeacher}
-                  activeSide={activeSide}
+                  activeSide={effectiveSide}
                   schoolTemplate={schoolTemplate}
                   hasCustomFront={hasCustomFront}
                   hasCustomBack={hasCustomBack}
-                  cardWidth={screenPreviewBaseWidth}
-                  cardHeight={screenPreviewHeight}
+                  cardWidth={canUsePageSetup ? screenPreviewBaseWidth : isTeacherViewer ? 260 : 246}
+                  cardHeight={canUsePageSetup ? screenPreviewHeight : null}
                 />
               </div>
             </div>
@@ -1168,54 +1283,139 @@ export const IDCardPreviewModal = ({
       </Modal>
 
       {/* Portal Print Sheet: Clean Multi-Page Browser Print Output for Single & Batch */}
-      {createPortal(
-        <div className="print-portal-sheet" aria-hidden="true">
-          <style>{`
-            @page {
-              size: ${printLayout.sheetW}mm ${printLayout.sheetH}mm;
-              margin: ${printLayout.margin}mm;
-            }
-          `}</style>
-          <div className={`print-sheet-grid ${activeSide !== 'both' ? 'single-side' : ''}`}>
-            {printPages.map((pageSlots, pageIdx) => (
-              <div
-                key={`print-page-${pageIdx}`}
-                className="print-page-sheet"
-                style={{
-                  gridTemplateColumns: `repeat(${printLayout.cols}, auto)`,
-                  gap: `${printLayout.gap}mm`,
-                  breakAfter: pageIdx < printPages.length - 1 ? 'page' : 'auto',
-                  pageBreakAfter: pageIdx < printPages.length - 1 ? 'always' : 'auto',
-                }}
-              >
-                {pageSlots.map((slot) => (
+      {canUsePageSetup &&
+        createPortal(
+          <div className="print-portal-sheet" aria-hidden="true">
+            <style>{`
+              @page {
+                size: ${printLayout.sheetW}mm ${printLayout.sheetH}mm;
+                margin: ${printLayout.margin}mm;
+              }
+            `}</style>
+            <div className={`print-sheet-grid ${effectiveSide !== 'both' ? 'single-side' : ''}`}>
+              {printPages.map((pageSlots, pageIdx) => {
+                const slotsCount = pageSlots.length;
+                const usedSlotCols = Math.max(1, Math.min(slotsCount, printLayout.cols));
+                const usedSlotRows = Math.max(1, Math.ceil(slotsCount / printLayout.cols));
+                const faceCols =
+                  printLayout.fitMode === 'pair-row' ? usedSlotCols * 2 : usedSlotCols;
+                const faceRows =
+                  printLayout.fitMode === 'pair-col' ? usedSlotRows * 2 : usedSlotRows;
+                const gridW =
+                  faceCols * printLayout.cardW +
+                  Math.max(0, faceCols - 1) * printLayout.colGap;
+                const gridH =
+                  faceRows * printLayout.cardH +
+                  Math.max(0, faceRows - 1) * printLayout.rowGap;
+                const verticalCutXs = Array.from(
+                  { length: Math.max(0, faceCols - 1) },
+                  (_, idx) => (idx + 1) * printLayout.cardW + (idx + 0.5) * printLayout.colGap
+                );
+                const horizontalCutYs = Array.from(
+                  { length: Math.max(0, faceRows - 1) },
+                  (_, idx) => (idx + 1) * printLayout.cardH + (idx + 0.5) * printLayout.rowGap
+                );
+                const printablePageH = Math.max(
+                  gridH,
+                  printLayout.sheetH - 2 * printLayout.margin - 0.6
+                );
+
+                return (
                   <div
-                    key={slot.key}
-                    className={`print-person-pair ${
-                      printLayout.fitMode === 'pair-col' ? 'is-stacked' : ''
-                    }`}
-                    style={{ gap: `${printLayout.gap}mm` }}
+                    key={`print-page-${pageIdx}`}
+                    className="print-page-sheet"
+                    style={{
+                      height: `${printablePageH}mm`,
+                      breakAfter: pageIdx < printPages.length - 1 ? 'page' : 'auto',
+                      pageBreakAfter: pageIdx < printPages.length - 1 ? 'always' : 'auto',
+                    }}
                   >
-                    <IDCardPassPair
-                      person={slot.person}
-                      school={school}
-                      user={user}
-                      isTeacher={isTeacher}
-                      activeSide={slot.slotSide}
-                      schoolTemplate={schoolTemplate}
-                      hasCustomFront={hasCustomFront}
-                      hasCustomBack={hasCustomBack}
-                      cardWidth={printCardWidthPx}
-                      cardHeight={printCardHeightPx}
-                    />
+                    <div
+                      className="print-grid-stage"
+                      style={{
+                        width: `${gridW}mm`,
+                        height: `${gridH}mm`,
+                        gridTemplateColumns: `repeat(${usedSlotCols}, auto)`,
+                        rowGap: `${printLayout.rowGap}mm`,
+                        columnGap: `${printLayout.colGap}mm`,
+                      }}
+                    >
+                      {pageSlots.map((slot) => (
+                        <div
+                          key={slot.key}
+                          className={`print-person-pair ${
+                            printLayout.fitMode === 'pair-col' ? 'is-stacked' : ''
+                          }`}
+                          style={{
+                            gap:
+                              printLayout.fitMode === 'pair-col'
+                                ? `${printLayout.rowGap}mm`
+                                : `${printLayout.colGap}mm`,
+                          }}
+                        >
+                          <IDCardPassPair
+                            person={slot.person}
+                            school={school}
+                            user={user}
+                            isTeacher={isTeacher}
+                            activeSide={slot.slotSide}
+                            schoolTemplate={schoolTemplate}
+                            hasCustomFront={hasCustomFront}
+                            hasCustomBack={hasCustomBack}
+                            cardWidth={printCardWidthPx}
+                            cardHeight={printCardHeightPx}
+                          />
+                        </div>
+                      ))}
+
+                      {(verticalCutXs.length > 0 || horizontalCutYs.length > 0) && (
+                        <svg
+                          className="print-cut-lines-svg"
+                          viewBox={`0 0 ${gridW} ${gridH}`}
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            width: `${gridW}mm`,
+                            height: `${gridH}mm`,
+                            overflow: 'visible',
+                            pointerEvents: 'none',
+                            zIndex: 50,
+                          }}
+                        >
+                          {verticalCutXs.map((xMm, i) => (
+                            <line
+                              key={`cut-v-${i}`}
+                              x1={xMm}
+                              y1={-1.5}
+                              x2={xMm}
+                              y2={gridH + 1.5}
+                              stroke="#000000"
+                              strokeWidth={0.35}
+                              strokeDasharray="2 1.2"
+                            />
+                          ))}
+                          {horizontalCutYs.map((yMm, i) => (
+                            <line
+                              key={`cut-h-${i}`}
+                              x1={-1.5}
+                              y1={yMm}
+                              x2={gridW + 1.5}
+                              y2={yMm}
+                              stroke="#000000"
+                              strokeWidth={0.35}
+                              strokeDasharray="2 1.2"
+                            />
+                          ))}
+                        </svg>
+                      )}
+                    </div>
                   </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>,
-        document.body
-      )}
+                );
+              })}
+            </div>
+          </div>,
+          document.body
+        )}
     </>
   );
 };

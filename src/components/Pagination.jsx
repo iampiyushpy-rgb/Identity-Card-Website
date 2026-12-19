@@ -30,8 +30,23 @@ function buildPageItems(currentPage, totalPages) {
   return items;
 }
 
+export function scrollToListTop(targetEl) {
+  if (typeof window === 'undefined') return;
+  document.querySelectorAll('.table-scroll-wrapper').forEach((wrapper) => {
+    wrapper.scrollLeft = 0;
+  });
+  if (!targetEl) {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    return;
+  }
+  const stickyHeader = document.querySelector('.sticky-page-navbar, .page-header');
+  const stickyOffset = stickyHeader ? Math.ceil(stickyHeader.getBoundingClientRect().height) + 20 : 108;
+  const targetY = Math.max(0, targetEl.getBoundingClientRect().top + window.scrollY - stickyOffset);
+  window.scrollTo({ top: targetY, left: 0, behavior: 'instant' });
+}
+
 /**
- * Reusable client-side pagination bar showing item range and page navigation buttons.
+ * Reusable pagination bar for backend-paginated and local lists, showing item range and page navigation buttons.
  */
 export const Pagination = ({
   currentPage = 1,

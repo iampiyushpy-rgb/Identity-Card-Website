@@ -6,7 +6,7 @@ import { Table } from '../../components/Table';
 import { Modal } from '../../components/Modal';
 import { IDCardPreviewModal } from '../../components/IDCardPreviewModal';
 import { PhotoCaptureInput } from '../../components/PhotoCaptureInput';
-import { Pagination } from '../../components/Pagination';
+import { Pagination, scrollToListTop } from '../../components/Pagination';
 
 const ALL_CLASSES_ID = '__all__';
 const UNASSIGNED_CLASS_ID = '__unassigned__';
@@ -52,7 +52,6 @@ const EMPTY_STUDENT_FORM = {
   current_session: '',
   current_class: '',
   current_section: '',
-  id_card_status: 'pending',
 };
 
 export const Students = () => {
@@ -60,15 +59,26 @@ export const Students = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [school, setSchool] = useState(null);
   const [students, setStudents] = useState([]);
+  const [studentSummary, setStudentSummary] = useState({
+    total: 0,
+    approved: 0,
+    printed: 0,
+    pending: 0,
+    classes: [],
+    unassigned: { id: UNASSIGNED_CLASS_ID, name: 'Unassigned Class', total: 0, approved: 0, pending: 0 },
+  });
+  const [totalFilteredCount, setTotalFilteredCount] = useState(0);
   const [classes, setClasses] = useState([]);
   const [sections, setSections] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [pageLoading, setPageLoading] = useState(false);
   const [pageError, setPageError] = useState('');
   const [viewMode, setViewMode] = useState('card'); // 'card' or 'table'
 
   // Filters
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedClass, setSelectedClass] = useState('');
   const [selectedSection, setSelectedSection] = useState('');
   const [selectedStatus, setSelectedStatus] = useState(() => searchParams.get('status') || '');
@@ -76,6 +86,7 @@ export const Students = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 20;
   const listTopRef = useRef(null);
+  const pendingPageScrollRef = useRef(false);
 
   // Selection & Status Actions
   const [selectedStudentIds, setSelectedStudentIds] = useState([]);
@@ -93,26 +104,98 @@ export const Students = () => {
   const [formError, setFormError] = useState('');
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const hasActiveStudentView = Boolean(
+    selectedClass || debouncedSearch.trim() || selectedSection || selectedStatus
+  );
+
+  const fetchStudentSummary = async () => {
+    try {
+      const summaryRes = await schoolApi.getStudentSummary();
+      if (summaryRes?.data) {
+        setStudentSummary(summaryRes.data);
+        return summaryRes.data;
+      }
+    } catch (err) {
+      console.error('Failed to load student summary:', err);
+    }
+    return null;
+  };
+
+  const fetchStudentsPage = async (page = currentPage) => {
+    if (!hasActiveStudentView) {
+      setStudents([]);
+      setTotalFilteredCount(0);
+      return;
+    }
+    try {
+      setPageLoading(true);
+      const params = {
+        page,
+        page_size: PAGE_SIZE,
+      };
+      if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
+      if (selectedClass && selectedClass !== ALL_CLASSES_ID) {
+        params.class_id = selectedClass;
+      }
+      if (selectedSection) params.section_id = selectedSection;
+      if (selectedStatus) params.id_card_status = selectedStatus;
+
+      const stuRes = await schoolApi.getStudents(params);
+      const list = Array.isArray(stuRes.data)
+        ? stuRes.data
+        : (stuRes.data?.results || []);
+      const count = Array.isArray(stuRes.data)
+        ? list.length
+        : (stuRes.data?.count ?? list.length);
+      setStudents(list);
+      setTotalFilteredCount(count);
+    } catch (err) {
+      console.error('Failed to load paginated students:', err);
+      setPageError('Failed to load students data. Please refresh.');
+    } finally {
+      setPageLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchInitialData();
   }, []);
+
+  useEffect(() => {
+    if (!hasActiveStudentView) {
+      setStudents([]);
+      setTotalFilteredCount(0);
+      return;
+    }
+    fetchStudentsPage(currentPage);
+  }, [currentPage, debouncedSearch, selectedClass, selectedSection, selectedStatus]);
 
   const fetchInitialData = async () => {
     try {
       setLoading(true);
       setPageError('');
       const schoolId = user?.school_id || user?.school;
-      const [stuRes, clsRes, secRes, sesRes, schRes] = await Promise.all([
-        schoolApi.getStudents(),
+      const [summaryRes, clsRes, secRes, sesRes, schRes] = await Promise.all([
+        schoolApi.getStudentSummary().catch(() => ({ data: null })),
         schoolApi.getClasses(),
         schoolApi.getSections(),
         schoolApi.getSessions().catch(() => ({ data: [] })),
         schoolId ? schoolApi.getSchool(schoolId).catch(() => ({ data: null })) : Promise.resolve({ data: null }),
       ]);
-      setStudents(stuRes.data.results || stuRes.data);
+      if (summaryRes?.data) setStudentSummary(summaryRes.data);
       setClasses(clsRes.data.results || clsRes.data);
       setSections(secRes.data.results || secRes.data);
       setSessions(sesRes.data.results || sesRes.data);
       if (schRes?.data) setSchool(schRes.data);
+      if (hasActiveStudentView) {
+        await fetchStudentsPage(currentPage);
+      }
     } catch (err) {
       console.error('Failed to load students data:', err);
       setPageError('Failed to load students data. Please refresh.');
@@ -139,7 +222,6 @@ export const Students = () => {
       current_session: student.current_session || '',
       current_class: student.current_class || '',
       current_section: student.current_section || '',
-      id_card_status: student.id_card_status || 'pending',
     });
     setPhotoFile(null);
     setPhotoPreview(student.photo || null);
@@ -199,15 +281,15 @@ export const Students = () => {
       setEditingStudent(null);
       setPhotoFile(null);
       setPhotoRemoved(false);
-      await fetchInitialData();
-      if (selectedClass === UNASSIGNED_CLASS_ID) {
-        const remainingUnassigned = students.filter(
-          (s) => s.id !== editingStudent.id && !hasAssignedClass(s)
-        );
-        if (remainingUnassigned.length === 0) {
-          setSelectedClass(String(updateRes?.data?.current_class || assignedClassId || ''));
-          setSelectedSection('');
-        }
+      const nextSummary = await fetchStudentSummary();
+      if (
+        selectedClass === UNASSIGNED_CLASS_ID &&
+        (!nextSummary?.unassigned || nextSummary.unassigned.total === 0)
+      ) {
+        setSelectedClass(String(updateRes?.data?.current_class || assignedClassId || ''));
+        setSelectedSection('');
+      } else {
+        await fetchStudentsPage(currentPage);
       }
     } catch (err) {
       const errData = err.response?.data;
@@ -231,15 +313,16 @@ export const Students = () => {
     setPageError('');
     try {
       await schoolApi.deleteStudent(id);
-      const nextStudents = students.filter((s) => s.id !== id);
-      setStudents(nextStudents);
       setSelectedStudentIds((prev) => prev.filter((sid) => sid !== id));
+      const nextSummary = await fetchStudentSummary();
       if (
         selectedClass === UNASSIGNED_CLASS_ID &&
-        !nextStudents.some((s) => !hasAssignedClass(s))
+        (!nextSummary?.unassigned || nextSummary.unassigned.total === 0)
       ) {
         setSelectedClass('');
         setSelectedSection('');
+      } else {
+        await fetchStudentsPage(currentPage);
       }
     } catch (err) {
       setPageError(err.response?.data?.detail || 'Failed to delete student.');
@@ -260,113 +343,48 @@ export const Students = () => {
         )
       );
       setSelectedStudentIds([]);
+      await fetchStudentSummary();
+      await fetchStudentsPage(currentPage);
     } catch (err) {
       setPageError(err.response?.data?.detail || 'Failed to update selected student statuses.');
     }
   };
 
-  // Class-wise breakdown for School Students view
+  // Class-wise breakdown from backend summary
   const classStats = useMemo(() => {
-    const statsMap = {};
-    classes.forEach((cls) => {
-      statsMap[cls.id] = {
-        id: cls.id,
-        name: cls.name,
-        total: 0,
-        pending: 0,
-        approved: 0,
-        order: cls.order ?? 99,
-      };
-    });
-
-    students.forEach((s) => {
-      const assigned = hasAssignedClass(s);
-      const cId = !assigned
-        ? UNASSIGNED_CLASS_ID
-        : s.current_class || s.current_class_id || `class_${s.class_name.trim()}`;
-      const cName = !assigned
-        ? 'Unassigned Class'
-        : s.class_name || (statsMap[cId] ? statsMap[cId].name : 'Class');
-      if (!statsMap[cId]) {
-        statsMap[cId] = {
-          id: cId,
-          name: cName,
-          total: 0,
-          pending: 0,
-          approved: 0,
-          order: !assigned ? 9999 : 99,
-        };
-      }
-      statsMap[cId].total += 1;
-      const st = (s.id_card_status || '').toLowerCase();
-      if (st === 'approved' || st === 'printed' || st === 'delivered' || st === 'completed') {
-        statsMap[cId].approved += 1;
-      } else {
-        statsMap[cId].pending += 1;
-      }
-    });
-
-    return Object.values(statsMap).sort((a, b) => {
-      if ((a.order ?? 99) !== (b.order ?? 99)) return (a.order ?? 99) - (b.order ?? 99);
-      return b.total - a.total;
-    });
-  }, [classes, students]);
-
-  const totalApprovedCount = students.filter((s) => {
-    const st = (s.id_card_status || '').toLowerCase();
-    return st === 'approved' || st === 'printed' || st === 'delivered' || st === 'completed';
-  }).length;
-  const totalPendingCount = students.length - totalApprovedCount;
-  const totalPrintedCount = students.filter((s) =>
-    ['printed', 'delivered', 'completed'].includes((s.id_card_status || '').toLowerCase())
-  ).length;
-  const hasActiveStudentView = Boolean(selectedClass || search.trim() || selectedSection || selectedStatus);
-
-  const filteredStudents = students.filter((s) => {
-    const matchesSearch =
-      search === '' ||
-      s.full_name?.toLowerCase().includes(search.toLowerCase()) ||
-      s.admission_number?.toLowerCase().includes(search.toLowerCase()) ||
-      s.roll_number?.toLowerCase().includes(search.toLowerCase());
-
-    let matchesClass = true;
-    if (selectedClass && selectedClass !== ALL_CLASSES_ID) {
-      if (selectedClass === UNASSIGNED_CLASS_ID) {
-        matchesClass = !hasAssignedClass(s);
-      } else if (String(selectedClass).startsWith('class_')) {
-        const targetName = String(selectedClass).slice(6).trim().toLowerCase();
-        matchesClass = (s.class_name || '').trim().toLowerCase() === targetName;
-      } else {
-        const studentClassId = String(s.current_class || s.current_class_id || '');
-        const studentClassName = (s.class_name || '').trim().toLowerCase();
-        const targetClass = classes.find((c) => String(c.id) === String(selectedClass));
-        const targetClassName = targetClass ? targetClass.name.trim().toLowerCase() : '';
-        matchesClass =
-          studentClassId === String(selectedClass) ||
-          Boolean(targetClassName && studentClassName === targetClassName);
-      }
+    const list = [...(studentSummary.classes || [])];
+    if (studentSummary.unassigned && studentSummary.unassigned.total > 0) {
+      list.push(studentSummary.unassigned);
     }
-    const matchesSection = !selectedSection || String(s.current_section) === String(selectedSection);
-    const matchesStatus = !selectedStatus || (s.id_card_status || 'pending') === selectedStatus;
+    return list;
+  }, [studentSummary]);
 
-    return matchesSearch && matchesClass && matchesSection && matchesStatus;
-  });
+  const totalStudentsCount = studentSummary.total || 0;
+  const totalApprovedCount = studentSummary.approved || 0;
+  const totalPendingCount = studentSummary.pending || 0;
+  const totalPrintedCount = studentSummary.printed || 0;
 
-  const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
+  const filteredStudents = students;
+  const totalPages = Math.max(1, Math.ceil(totalFilteredCount / PAGE_SIZE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
-  const paginatedStudents = filteredStudents.slice(
-    (safeCurrentPage - 1) * PAGE_SIZE,
-    safeCurrentPage * PAGE_SIZE
-  );
+  const paginatedStudents = students;
 
   useEffect(() => {
     setCurrentPage(1);
     setSelectedStudentIds([]);
-  }, [search, selectedClass, selectedSection, selectedStatus]);
+  }, [debouncedSearch, selectedClass, selectedSection, selectedStatus]);
+
+  useEffect(() => {
+    if (!pageLoading && pendingPageScrollRef.current) {
+      pendingPageScrollRef.current = false;
+      scrollToListTop(listTopRef.current);
+    }
+  }, [students, pageLoading]);
 
   const handlePageChange = (nextPage) => {
+    pendingPageScrollRef.current = true;
     setCurrentPage(nextPage);
-    listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollToListTop(listTopRef.current);
   };
 
   const deliveredOnPage = paginatedStudents.filter((s) => s.id_card_status === 'delivered');
@@ -442,7 +460,7 @@ export const Students = () => {
           <div>
             <div style={{ fontWeight: '600', color: 'var(--text-primary)', wordBreak: 'break-word' }}>{row.full_name}</div>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-              Adm: {row.admission_number} • Roll: {row.roll_number || 'N/A'}
+              Adm: {row.admission_number} • Roll - {row.roll_number || 'N/A'}
             </div>
           </div>
         </div>
@@ -618,27 +636,71 @@ export const Students = () => {
               </button>
             )}
             <span style={{ color: 'var(--text-secondary)' }}>
-              Total: <strong>{students.length}</strong>
+              Total: <strong>{totalStudentsCount}</strong>
             </span>
-            <span className="badge badge-printed" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-              <CheckCircle2 size={12} /> {totalApprovedCount} Approved
-            </span>
-            <span
-              className="badge"
+            <button
+              type="button"
+              onClick={() => {
+                const next = selectedStatus === 'all_approved' ? '' : 'all_approved';
+                setSelectedStatus(next);
+                setSearchParams(next ? { status: next } : {});
+              }}
+              className="badge badge-printed"
+              title="Click to filter all Approved students"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.3rem',
-                background: 'rgba(108, 92, 231, 0.14)',
+                cursor: 'pointer',
+                boxShadow: selectedStatus === 'all_approved' ? '0 0 0 2px #00BFA6' : 'none',
+                fontWeight: selectedStatus === 'all_approved' ? 800 : 600,
+              }}
+            >
+              <CheckCircle2 size={12} /> {totalApprovedCount} Approved
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = selectedStatus === 'all_printed' ? '' : 'all_printed';
+                setSelectedStatus(next);
+                setSearchParams(next ? { status: next } : {});
+              }}
+              className="badge"
+              title="Click to filter Printed students"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                cursor: 'pointer',
+                background: selectedStatus === 'all_printed' ? 'rgba(108, 92, 231, 0.24)' : 'rgba(108, 92, 231, 0.14)',
                 color: '#6C5CE7',
-                border: '1px solid rgba(108, 92, 231, 0.28)',
+                border: '1px solid rgba(108, 92, 231, 0.35)',
+                boxShadow: selectedStatus === 'all_printed' ? '0 0 0 2px #6C5CE7' : 'none',
+                fontWeight: selectedStatus === 'all_printed' ? 800 : 600,
               }}
             >
               <Printer size={12} /> {totalPrintedCount} Printed
-            </span>
-            <span className="badge badge-pending" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = selectedStatus === 'pending' ? '' : 'pending';
+                setSelectedStatus(next);
+                setSearchParams(next ? { status: next } : {});
+              }}
+              className="badge badge-pending"
+              title="Click to filter Pending students"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                cursor: 'pointer',
+                boxShadow: selectedStatus === 'pending' ? '0 0 0 2px #f59e0b' : 'none',
+                fontWeight: selectedStatus === 'pending' ? 800 : 600,
+              }}
+            >
               <Clock size={12} /> {totalPendingCount} Pending
-            </span>
+            </button>
           </div>
         </div>
 
@@ -663,7 +725,7 @@ export const Students = () => {
             >
               <div className="class-card-top">
                 <span className="class-name-title">All Students</span>
-                <span className="class-total-badge">{students.length} Students</span>
+                <span className="class-total-badge">{totalStudentsCount} Students</span>
               </div>
               <div className="class-card-status-row">
                 <div className="class-stat-mini approved">
@@ -803,6 +865,12 @@ export const Students = () => {
           <option value="approved">Approved</option>
           <option value="delivered">Delivered</option>
           <option value="completed">Completed</option>
+          {selectedStatus === 'all_approved' && (
+            <option value="all_approved">All Approved ({totalApprovedCount})</option>
+          )}
+          {selectedStatus === 'all_printed' && (
+            <option value="all_printed">All Printed ({totalPrintedCount})</option>
+          )}
         </select>
 
         {(selectedClass || selectedSection || selectedStatus || search) && (
@@ -849,142 +917,105 @@ export const Students = () => {
       {/* Conditional Rendering: Card Format vs Table Format */}
       <div ref={listTopRef} />
       {viewMode === 'card' ? (
-        loading ? (
+        loading || (pageLoading && paginatedStudents.length === 0) ? (
           <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
             Loading students...
           </div>
-        ) : filteredStudents.length === 0 ? (
+        ) : paginatedStudents.length === 0 ? (
           <div className="glass-card" style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
             No students found matching current filters.
           </div>
         ) : (
-          <div className="items-grid">
+          <div className="items-grid student-cards-grid">
             {paginatedStudents.map((student) => {
               const isDone =
                 student.id_card_status === 'approved' ||
                 student.id_card_status === 'printed' ||
                 student.id_card_status === 'delivered' ||
                 student.id_card_status === 'completed';
+              const displayName =
+                student.full_name || `${student.first_name || ''} ${student.last_name || ''}`.trim();
               return (
-                <div key={student.id} className="entity-card">
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: '50%',
-                      transform: 'translateX(-50%)',
-                      width: '34px',
-                      height: '3px',
-                      background: 'linear-gradient(90deg, transparent, rgba(79, 70, 229, 0.6), transparent)',
-                      borderRadius: '0 0 3px 3px',
-                    }}
-                  />
-
+                <div key={student.id} className="entity-card student-entity-card">
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.45rem', gap: '0.4rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                    <div className="student-card-header">
+                      <div className="student-card-identity">
                         {student.id_card_status === 'delivered' && (
                           <input
                             type="checkbox"
                             checked={selectedStudentIds.includes(student.id)}
                             onChange={() => toggleSelectStudent(student.id)}
-                            style={{ cursor: 'pointer', transform: 'scale(1.1)' }}
+                            style={{ cursor: 'pointer', flexShrink: 0 }}
                           />
                         )}
                         {student.photo ? (
-                          <img
-                            src={student.photo}
-                            alt=""
-                            style={{
-                              width: '36px',
-                              height: '38px',
-                              borderRadius: '8px',
-                              objectFit: 'cover',
-                              border: '1.5px solid rgba(79, 70, 229, 0.4)',
-                              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.25)',
-                              flexShrink: 0,
-                            }}
-                          />
+                          <img src={student.photo} alt="" className="student-card-avatar" />
                         ) : (
-                          <div
-                            style={{
-                              width: '36px',
-                              height: '38px',
-                              borderRadius: '8px',
-                              background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(6, 182, 212, 0.2))',
-                              border: '1.5px solid rgba(79, 70, 229, 0.3)',
-                              color: '#818cf8',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontWeight: '800',
-                              fontSize: '0.95rem',
-                              flexShrink: 0,
-                            }}
-                          >
+                          <div className="student-card-avatar-fallback">
                             {student.first_name?.[0]?.toUpperCase() || 'S'}
                           </div>
                         )}
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
-                            {student.full_name}
-                          </div>
-                          <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
-                            <span>Adm:</span>
-                            <span style={{ fontFamily: 'monospace', fontSize: '0.68rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 5px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
-                              {student.admission_number}
-                            </span>
-                          </div>
+                        <div className="student-card-name" title={displayName}>
+                          {displayName}
                         </div>
                       </div>
-                      <span className={`badge badge-${student.id_card_status || 'pending'}`} style={{ flexShrink: 0 }}>
+                      <span className={`badge badge-${student.id_card_status || 'pending'} student-card-status`}>
                         <span className={`pulse-dot ${isDone ? 'active' : ''}`} style={{ width: '5px', height: '5px' }} />
                         <span>{student.id_card_status || 'pending'}</span>
                       </span>
                     </div>
 
-                    <div style={{ background: 'var(--bg-glass)', borderRadius: 'var(--radius-sm)', padding: '0.42rem 0.6rem', marginBottom: '0.5rem', fontSize: '0.74rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ color: 'var(--text-muted)' }}>Class &amp; Section:</span>
-                        <strong style={{ color: 'var(--text-primary)' }}>
+                    <div className="student-card-adm-row">
+                      <span className="student-card-adm-label">Adm:</span>
+                      <span className="student-card-adm-chip" title={student.admission_number || 'N/A'}>
+                        {student.admission_number || 'N/A'}
+                      </span>
+                    </div>
+
+                    <div className="student-card-meta-box">
+                      <div className="student-card-meta-row">
+                        <span style={{ color: 'var(--text-muted)' }}>Class &amp; Sec:</span>
+                        <strong style={{ color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {student.section_name ? `${student.class_name || 'N/A'} - ${student.section_name}` : student.class_name || 'N/A'}
                         </strong>
                       </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <div className="student-card-meta-row">
                         <span style={{ color: 'var(--text-muted)' }}>Roll • Blood:</span>
-                        <span>
-                          <span style={{ color: 'var(--text-primary)' }}>{student.roll_number || 'N/A'}</span>
-                          <span style={{ color: 'var(--text-muted)', margin: '0 4px' }}>•</span>
+                        <span style={{ whiteSpace: 'nowrap' }}>
+                          <span style={{ color: 'var(--text-primary)' }}>Roll - {student.roll_number || 'N/A'}</span>
+                          <span style={{ color: 'var(--text-muted)', margin: '0 3px' }}>•</span>
                           <strong style={{ color: '#fb7185' }}>{student.blood_group || 'N/A'}</strong>
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="entity-card-actions">
+                  <div className="student-card-actions">
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
                       onClick={() => handleOpenEdit(student)}
                       title="Edit Student"
+                      style={{ flexShrink: 0 }}
                     >
-                      <Edit2 size={14} />
+                      <Edit2 size={13} />
                     </button>
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
                       onClick={() => setPreviewStudent(student)}
-                      style={{ flex: 1, justifyContent: 'center' }}
+                      style={{ flex: 1, minWidth: 0, justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: '0.28rem' }}
                     >
-                      <Eye size={14} /> ID Card
+                      <Eye size={13} /> ID Card
                     </button>
                     <button
                       type="button"
                       className="btn btn-danger btn-sm"
                       onClick={() => handleDeleteStudent(student.id)}
                       title="Delete Student"
+                      style={{ flexShrink: 0 }}
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={13} />
                     </button>
                   </div>
                 </div>
@@ -996,15 +1027,15 @@ export const Students = () => {
         <Table
           columns={columns}
           data={paginatedStudents}
-          loading={loading}
+          loading={loading || pageLoading}
           emptyMessage="No students found matching current filters."
         />
       )}
 
-      {!loading && filteredStudents.length > 0 && (
+      {!loading && totalFilteredCount > 0 && (
         <Pagination
           currentPage={safeCurrentPage}
-          totalItems={filteredStudents.length}
+          totalItems={totalFilteredCount}
           pageSize={PAGE_SIZE}
           onPageChange={handlePageChange}
           itemLabel="students"
@@ -1118,7 +1149,7 @@ export const Students = () => {
             <div className="form-card-header">
               <div className="form-card-header-left">
                 <GraduationCap size={17} color="#06b6d4" />
-                <div className="form-card-title">Academic Details &amp; Card Status</div>
+                <div className="form-card-title">Academic Details</div>
               </div>
             </div>
             <div className="form-grid-2">
@@ -1186,17 +1217,6 @@ export const Students = () => {
                       {s.name} {s.is_active ? '(Active Term)' : ''}
                     </option>
                   ))}
-                </select>
-              </div>
-              <div className="form-group">
-                <label className="form-label">Card Status</label>
-                <select
-                  className="form-control"
-                  value={studentFormData.id_card_status}
-                  onChange={(e) => setStudentFormData({ ...studentFormData, id_card_status: e.target.value })}
-                >
-                  <option value="pending">Pending</option>
-                  <option value="completed">Completed</option>
                 </select>
               </div>
             </div>

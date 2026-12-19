@@ -17,7 +17,9 @@ export const adminApi = {
 
   // School Students & Academics
   getSchoolStudents: (schoolId, params = {}) =>
-    axiosInstance.get('/students/', { params: { no_page: 'true', school_id: schoolId, ...params } }),
+    axiosInstance.get('/students/', { params: withFullList({ school_id: schoolId, ...params }) }),
+  getStudentSummary: (schoolId) =>
+    axiosInstance.get('/students/summary/', { params: { school_id: schoolId } }),
   createStudent: (data) => axiosInstance.post('/students/', data),
   updateStudent: (studentId, data) => axiosInstance.patch(`/students/${studentId}/`, data),
   deleteStudent: (studentId) => axiosInstance.delete(`/students/${studentId}/`),
@@ -34,7 +36,9 @@ export const adminApi = {
 
   // School Faculty Teachers
   getSchoolTeachers: (schoolId, params = {}) =>
-    axiosInstance.get('/teachers/', { params: { no_page: 'true', school_id: schoolId, ...params } }),
+    axiosInstance.get('/teachers/', { params: withFullList({ school_id: schoolId, ...params }) }),
+  getTeacherSummary: (schoolId) =>
+    axiosInstance.get('/teachers/summary/', { params: { school_id: schoolId } }),
   createTeacher: (data) => axiosInstance.post('/teachers/', data),
   updateTeacher: (teacherId, data) => axiosInstance.patch(`/teachers/${teacherId}/`, data),
   deleteTeacher: (teacherId) => axiosInstance.delete(`/teachers/${teacherId}/`),

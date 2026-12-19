@@ -8,9 +8,10 @@ export const Layout = () => {
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const location = useLocation();
 
-  // Close mobile sidebar on route transition
+  // Close mobile sidebar & reset scroll to top on route transition
   useEffect(() => {
     setMobileOpen(false);
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [location.pathname]);
 
   // Close mobile drawer on Escape or when resizing to desktop

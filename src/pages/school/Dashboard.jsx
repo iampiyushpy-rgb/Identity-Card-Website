@@ -206,93 +206,52 @@ export const SchoolDashboard = () => {
               No students enrolled yet.
             </div>
           ) : (
-            <div className="items-grid">
+            <div className="items-grid student-cards-grid">
               {students.slice(0, 6).map((student) => (
-                <div key={student.id} className="entity-card">
-                  {/* ID Card Top Clip Accent */}
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: '50%',
-                      transform: 'translateX(-50%)',
-                      width: '32px',
-                      height: '3px',
-                      background: 'linear-gradient(90deg, transparent, rgba(79, 70, 229, 0.6), transparent)',
-                      borderRadius: '0 0 3px 3px',
-                    }}
-                  />
+                <div key={student.id} className="entity-card student-entity-card">
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.45rem', gap: '0.4rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                    <div className="student-card-header">
+                      <div className="student-card-identity">
                         {student.photo ? (
-                          <img
-                            src={student.photo}
-                            alt=""
-                            style={{
-                              width: '34px',
-                              height: '36px',
-                              borderRadius: '8px',
-                              objectFit: 'cover',
-                              border: '1.5px solid rgba(79, 70, 229, 0.4)',
-                              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.25)',
-                              flexShrink: 0,
-                            }}
-                          />
+                          <img src={student.photo} alt="" className="student-card-avatar" />
                         ) : (
-                          <div
-                            style={{
-                              width: '34px',
-                              height: '36px',
-                              borderRadius: '8px',
-                              background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(6, 182, 212, 0.2))',
-                              border: '1.5px solid rgba(79, 70, 229, 0.3)',
-                              color: '#818cf8',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontWeight: '800',
-                              fontSize: '0.95rem',
-                              flexShrink: 0,
-                            }}
-                          >
+                          <div className="student-card-avatar-fallback">
                             {student.first_name?.[0]?.toUpperCase() || 'S'}
                           </div>
                         )}
-                        <div style={{ minWidth: 0 }}>
-                          <h4 style={{ margin: 0, fontSize: '0.88rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
-                            {student.full_name}
-                          </h4>
-                          <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
-                            <span>Adm:</span>
-                            <span style={{ fontFamily: 'monospace', fontSize: '0.68rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 5px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
-                              {student.admission_number}
-                            </span>
-                          </div>
-                        </div>
+                        <h4 className="student-card-name" title={student.full_name}>
+                          {student.full_name}
+                        </h4>
                       </div>
-                      <span className={`badge badge-${student.id_card_status}`} style={{ textTransform: 'capitalize', flexShrink: 0 }}>
+                      <span className={`badge badge-${student.id_card_status} student-card-status`} style={{ textTransform: 'capitalize' }}>
                         <span className={`pulse-dot ${student.id_card_status === 'printed' || student.id_card_status === 'delivered' ? 'active' : ''}`} style={{ width: '5px', height: '5px' }} />
                         <span>{student.id_card_status}</span>
                       </span>
                     </div>
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginBottom: '0.45rem' }}>
-                      <span style={{ fontSize: '0.7rem', background: 'var(--bg-card-subtle)', padding: '0.16rem 0.45rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                    <div className="student-card-adm-row">
+                      <span className="student-card-adm-label">Adm:</span>
+                      <span className="student-card-adm-chip" title={student.admission_number || 'N/A'}>
+                        {student.admission_number || 'N/A'}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', marginBottom: '0.38rem' }}>
+                      <span style={{ fontSize: '0.67rem', background: 'var(--bg-card-subtle)', padding: '0.12rem 0.38rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
                         {student.class_name || 'Class'} - {student.section_name || 'Sec'}
                       </span>
                       {student.roll_number && (
-                        <span style={{ fontSize: '0.7rem', background: 'var(--bg-card-subtle)', padding: '0.16rem 0.45rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
-                          Roll #{student.roll_number}
+                        <span style={{ fontSize: '0.67rem', background: 'var(--bg-card-subtle)', padding: '0.12rem 0.38rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                          Roll - {student.roll_number}
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <div className="entity-card-actions">
+                  <div className="student-card-actions">
                     <button
                       className="btn btn-secondary btn-sm"
-                      style={{ width: '100%', justifyContent: 'center' }}
+                      style={{ width: '100%', justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: '0.28rem' }}
                       onClick={() => setPreviewStudent(student)}
                     >
                       <Eye size={13} /> Preview Card

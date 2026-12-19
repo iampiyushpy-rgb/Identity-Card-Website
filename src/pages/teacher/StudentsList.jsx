@@ -4,7 +4,7 @@ import { Table } from '../../components/Table';
 import { Modal } from '../../components/Modal';
 import { IDCardPreviewModal } from '../../components/IDCardPreviewModal';
 import { PhotoCaptureInput } from '../../components/PhotoCaptureInput';
-import { Pagination } from '../../components/Pagination';
+import { Pagination, scrollToListTop } from '../../components/Pagination';
 import {
   Users,
   Eye,
@@ -26,19 +26,24 @@ import { useNavigate } from 'react-router-dom';
 
 export const TeacherStudentsList = () => {
   const [students, setStudents] = useState([]);
+  const [totalStudentsCount, setTotalStudentsCount] = useState(0);
   const [classes, setClasses] = useState([]);
   const [sections, setSections] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [pageLoading, setPageLoading] = useState(false);
   const [viewMode, setViewMode] = useState('table'); // 'card' or 'table'
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedClass, setSelectedClass] = useState('');
   const [selectedSection, setSelectedSection] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 20;
   const listTopRef = useRef(null);
-  const [previewStudent, setPreviewStudent] = useState(null);
+  const pendingPageScrollRef = useRef(false);
+  const [previewStudentId, setPreviewStudentId] = useState(null);
+  const [previewQueueList, setPreviewQueueList] = useState([]);
   const [selectedStudentIds, setSelectedStudentIds] = useState([]);
   const [updatingId, setUpdatingId] = useState(null);
 
@@ -74,19 +79,71 @@ export const TeacherStudentsList = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const buildTeacherStudentParams = (pageOverride = null) => {
+    const params = {};
+    if (pageOverride) {
+      params.page = pageOverride;
+      params.page_size = PAGE_SIZE;
+    }
+    if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
+    if (selectedClass) params.class_id = selectedClass;
+    if (selectedSection) params.section_id = selectedSection;
+    if (selectedStatus) {
+      params.id_card_status = selectedStatus === 'approved' ? 'all_approved' : selectedStatus;
+    }
+    return params;
+  };
+
+  useEffect(() => {
     fetchData();
   }, []);
+
+  useEffect(() => {
+    fetchStudentsPage(currentPage);
+  }, [currentPage, debouncedSearch, selectedClass, selectedSection, selectedStatus]);
+
+  const fetchStudentsPage = async (page = currentPage) => {
+    try {
+      setPageLoading(true);
+      const stuRes = await teacherApi.getStudents(buildTeacherStudentParams(page));
+      const list = Array.isArray(stuRes.data)
+        ? stuRes.data
+        : (stuRes.data?.results || []);
+      const count = Array.isArray(stuRes.data)
+        ? list.length
+        : (stuRes.data?.count ?? list.length);
+      setStudents(list);
+      setTotalStudentsCount(count);
+    } catch (err) {
+      console.error('Failed to load paginated students for teacher:', err);
+    } finally {
+      setPageLoading(false);
+    }
+  };
 
   const fetchData = async () => {
     try {
       setLoading(true);
       const [stuRes, clsRes, secRes, sesRes] = await Promise.all([
-        teacherApi.getStudents(),
+        teacherApi.getStudents(buildTeacherStudentParams(currentPage)),
         teacherApi.getClasses(),
         teacherApi.getSections(),
         teacherApi.getSessions(),
       ]);
-      setStudents(stuRes.data.results || stuRes.data);
+      const list = Array.isArray(stuRes.data)
+        ? stuRes.data
+        : (stuRes.data?.results || []);
+      const count = Array.isArray(stuRes.data)
+        ? list.length
+        : (stuRes.data?.count ?? list.length);
+      setStudents(list);
+      setTotalStudentsCount(count);
       setClasses(clsRes.data.results || clsRes.data);
       setSections(secRes.data.results || secRes.data);
       setSessions(sesRes.data.results || sesRes.data);
@@ -165,12 +222,17 @@ export const TeacherStudentsList = () => {
         data.append('extra_fields', JSON.stringify(editExtraFields));
       }
 
-      await teacherApi.updateStudent(editStudent.id, data);
+      const updatedRes = await teacherApi.updateStudent(editStudent.id, data);
+      if (updatedRes?.data?.id) {
+        setPreviewQueueList((prev) =>
+          prev.map((s) => (s.id === updatedRes.data.id ? { ...s, ...updatedRes.data } : s))
+        );
+      }
       setIsEditModalOpen(false);
       setEditStudent(null);
       setEditPhotoFile(null);
       setEditPhotoRemoved(false);
-      fetchData();
+      await fetchStudentsPage(currentPage);
     } catch (err) {
       const errData = err.response?.data;
       setEditFormError(
@@ -200,6 +262,10 @@ export const TeacherStudentsList = () => {
       setStudents((prev) =>
         prev.map((s) => (s.id === studentId ? { ...s, id_card_status: newStatus } : s))
       );
+      setPreviewQueueList((prev) =>
+        prev.map((s) => (s.id === studentId ? { ...s, id_card_status: newStatus } : s))
+      );
+      await fetchStudentsPage(currentPage);
     } catch (err) {
       console.error('Failed to update student card status:', err);
       setPageError(err.response?.data?.detail || 'Failed to update status.');
@@ -221,53 +287,78 @@ export const TeacherStudentsList = () => {
           selectedStudentIds.includes(s.id) ? { ...s, id_card_status: newStatus } : s
         )
       );
+      setPreviewQueueList((prev) =>
+        prev.map((s) =>
+          selectedStudentIds.includes(s.id) ? { ...s, id_card_status: newStatus } : s
+        )
+      );
       setSelectedStudentIds([]);
+      await fetchStudentsPage(currentPage);
     } catch (err) {
       console.error('Failed to bulk update status:', err);
       setPageError(err.response?.data?.detail || 'Failed to update selected student statuses.');
     }
   };
 
-  const filtered = students.filter((s) => {
-    const matchesSearch =
-      search === '' ||
-      s.full_name?.toLowerCase().includes(search.toLowerCase()) ||
-      s.admission_number?.toLowerCase().includes(search.toLowerCase()) ||
-      s.roll_number?.toLowerCase().includes(search.toLowerCase());
+  const filtered = students;
 
-    const matchesClass = !selectedClass || String(s.current_class) === String(selectedClass);
-    const matchesSection = !selectedSection || String(s.current_section) === String(selectedSection);
-
-    let matchesStatus = true;
-    if (selectedStatus) {
-      const st = (s.id_card_status || '').toLowerCase();
-      if (selectedStatus === 'approved') {
-        matchesStatus = st === 'approved' || st === 'printed' || st === 'delivered';
-      } else if (selectedStatus === 'pending') {
-        matchesStatus = st === 'pending';
-      } else {
-        matchesStatus = st === selectedStatus.toLowerCase();
+  const handleOpenPreview = async (student) => {
+    setPreviewStudentId(student.id);
+    setPreviewQueueList(students);
+    if (totalStudentsCount > students.length) {
+      try {
+        const res = await teacherApi.getStudents({
+          ...buildTeacherStudentParams(null),
+          no_page: 'true',
+        });
+        const fullList = Array.isArray(res.data) ? res.data : (res.data?.results || []);
+        if (fullList.length > 0) {
+          setPreviewQueueList(fullList);
+        }
+      } catch (err) {
+        console.error('Failed to load full preview queue:', err);
       }
     }
+  };
 
-    return matchesSearch && matchesClass && matchesSection && matchesStatus;
-  });
+  const previewQueue = useMemo(() => {
+    if (!previewStudentId) return [];
+    const byId = new Map(students.map((s) => [String(s.id), s]));
+    const merged = previewQueueList.map((item) => byId.get(String(item.id)) || item);
+    if (merged.length > 0) return merged;
+    const single = byId.get(String(previewStudentId));
+    return single ? [single] : [];
+  }, [previewStudentId, previewQueueList, students]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const activePreviewStudent = useMemo(() => {
+    if (!previewStudentId) return null;
+    return (
+      students.find((s) => String(s.id) === String(previewStudentId)) ||
+      previewQueueList.find((s) => String(s.id) === String(previewStudentId)) ||
+      null
+    );
+  }, [previewStudentId, students, previewQueueList]);
+
+  const totalPages = Math.max(1, Math.ceil(totalStudentsCount / PAGE_SIZE));
   const safeCurrentPage = Math.min(currentPage, totalPages);
-  const paginatedStudents = filtered.slice(
-    (safeCurrentPage - 1) * PAGE_SIZE,
-    safeCurrentPage * PAGE_SIZE
-  );
+  const paginatedStudents = students;
 
   useEffect(() => {
     setCurrentPage(1);
     setSelectedStudentIds([]);
-  }, [search, selectedClass, selectedSection, selectedStatus]);
+  }, [debouncedSearch, selectedClass, selectedSection, selectedStatus]);
+
+  useEffect(() => {
+    if (!pageLoading && pendingPageScrollRef.current) {
+      pendingPageScrollRef.current = false;
+      scrollToListTop(listTopRef.current);
+    }
+  }, [students, pageLoading]);
 
   const handlePageChange = (nextPage) => {
+    pendingPageScrollRef.current = true;
     setCurrentPage(nextPage);
-    listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollToListTop(listTopRef.current);
   };
 
   const isCurrentPageAllSelected =
@@ -389,7 +480,7 @@ export const TeacherStudentsList = () => {
             )}
             <button
               className="btn btn-secondary btn-sm"
-              onClick={() => setPreviewStudent(row)}
+              onClick={() => handleOpenPreview(row)}
               title="Preview ID Card"
             >
               <Eye size={14} /> ID Card
@@ -431,7 +522,7 @@ export const TeacherStudentsList = () => {
           <h1 className="page-title">
             <Users size={28} color="#4f46e5" /> Class Student Roster
           </h1>
-          <p className="page-subtitle">View student details, verify information, and generate ID cards</p>
+
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
           {selectedStudentIds.some((id) => {
@@ -572,36 +663,25 @@ export const TeacherStudentsList = () => {
       {/* Conditional Rendering: Card Format vs Table Format */}
       <div ref={listTopRef} />
       {viewMode === 'card' ? (
-        loading ? (
+        loading || (pageLoading && paginatedStudents.length === 0) ? (
           <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
             Loading students...
           </div>
-        ) : filtered.length === 0 ? (
+        ) : paginatedStudents.length === 0 ? (
           <div className="glass-card" style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary)' }}>
             No students found matching current filters.
           </div>
         ) : (
-          <div className="items-grid">
+          <div className="items-grid student-cards-grid">
             {paginatedStudents.map((student) => {
               const approved = isStudentApproved(student.id_card_status);
+              const displayName =
+                student.full_name || `${student.first_name || ''} ${student.last_name || ''}`.trim();
               return (
-                <div key={student.id} className="entity-card">
-                  {/* ID Card Top Clip Accent */}
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: '50%',
-                      transform: 'translateX(-50%)',
-                      width: '34px',
-                      height: '3px',
-                      background: 'linear-gradient(90deg, transparent, rgba(79, 70, 229, 0.6), transparent)',
-                      borderRadius: '0 0 3px 3px',
-                    }}
-                  />
+                <div key={student.id} className="entity-card student-entity-card">
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.45rem', gap: '0.4rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                    <div className="student-card-header">
+                      <div className="student-card-identity">
                         <input
                           type="checkbox"
                           checked={selectedStudentIds.includes(student.id)}
@@ -612,62 +692,26 @@ export const TeacherStudentsList = () => {
                               setSelectedStudentIds([...selectedStudentIds, student.id]);
                             }
                           }}
-                          style={{ cursor: 'pointer', transform: 'scale(1.1)' }}
+                          style={{ cursor: 'pointer', flexShrink: 0 }}
                         />
                         {student.photo ? (
-                          <img
-                            src={student.photo}
-                            alt=""
-                            style={{
-                              width: '36px',
-                              height: '38px',
-                              borderRadius: '8px',
-                              objectFit: 'cover',
-                              border: '1.5px solid rgba(79, 70, 229, 0.4)',
-                              boxShadow: '0 2px 6px rgba(0, 0, 0, 0.25)',
-                              flexShrink: 0,
-                            }}
-                          />
+                          <img src={student.photo} alt="" className="student-card-avatar" />
                         ) : (
-                          <div
-                            style={{
-                              width: '36px',
-                              height: '38px',
-                              borderRadius: '8px',
-                              background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(6, 182, 212, 0.2))',
-                              border: '1.5px solid rgba(79, 70, 229, 0.3)',
-                              color: '#818cf8',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontWeight: '800',
-                              fontSize: '0.95rem',
-                              flexShrink: 0,
-                            }}
-                          >
+                          <div className="student-card-avatar-fallback">
                             {student.first_name?.[0]?.toUpperCase() || 'S'}
                           </div>
                         )}
-                        <div style={{ minWidth: 0 }}>
-                          <h4 style={{ margin: 0, fontSize: '0.88rem', fontWeight: '700', color: 'var(--text-primary)', wordBreak: 'break-word', lineHeight: 1.2 }}>
-                            {student.full_name}
-                          </h4>
-                          <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', display: 'flex', gap: '0.3rem', flexWrap: 'wrap', marginTop: '2px', alignItems: 'center' }}>
-                            <span style={{ fontFamily: 'monospace', fontSize: '0.68rem', background: 'rgba(6, 182, 212, 0.1)', color: '#06b6d4', padding: '1px 5px', borderRadius: '4px', border: '1px solid rgba(6, 182, 212, 0.25)', fontWeight: '700' }}>
-                              {student.admission_number}
-                            </span>
-                            <span style={{ color: 'var(--text-muted)' }}>Roll #{student.roll_number || 'N/A'}</span>
-                          </div>
-                        </div>
+                        <h4 className="student-card-name" title={displayName}>
+                          {displayName}
+                        </h4>
                       </div>
                       <span
-                        className={`badge badge-${(student.id_card_status || 'pending').toLowerCase()}`}
+                        className={`badge badge-${(student.id_card_status || 'pending').toLowerCase()} student-card-status`}
                         style={{
                           textTransform: 'capitalize',
-                          flexShrink: 0,
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: '0.3rem',
+                          gap: '0.25rem',
                         }}
                       >
                         <span
@@ -678,24 +722,33 @@ export const TeacherStudentsList = () => {
                       </span>
                     </div>
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.28rem', marginBottom: '0.48rem' }}>
-                      <span style={{ fontSize: '0.68rem', background: 'var(--bg-card-subtle)', padding: '0.14rem 0.42rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                    <div className="student-card-adm-row">
+                      <span className="student-card-adm-chip" title={student.admission_number || 'N/A'}>
+                        {student.admission_number || 'N/A'}
+                      </span>
+                      <span style={{ color: 'var(--text-muted)', fontSize: '0.67rem', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                        Roll - {student.roll_number || 'N/A'}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.24rem', marginBottom: '0.38rem' }}>
+                      <span style={{ fontSize: '0.66rem', background: 'var(--bg-card-subtle)', padding: '0.1rem 0.36rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}>
                         {student.section_name ? `${student.class_name || 'Class'} - ${student.section_name}` : student.class_name || 'Class'}
                       </span>
                       {student.blood_group && (
-                        <span style={{ fontSize: '0.68rem', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', padding: '0.14rem 0.42rem', borderRadius: '4px', fontWeight: '600' }}>
+                        <span style={{ fontSize: '0.66rem', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', padding: '0.1rem 0.36rem', borderRadius: '4px', fontWeight: '600' }}>
                           {student.blood_group}
                         </span>
                       )}
                       {student.emergency_contact && (
-                        <span style={{ fontSize: '0.68rem', background: 'var(--bg-card-subtle)', padding: '0.14rem 0.42rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                          <Phone size={10} /> {student.emergency_contact}
+                        <span style={{ fontSize: '0.66rem', background: 'var(--bg-card-subtle)', padding: '0.1rem 0.36rem', borderRadius: '4px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                          <Phone size={9} /> {student.emergency_contact}
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <div className="entity-card-actions">
+                  <div className="student-card-actions">
                     {!approved && (
                       <button
                         type="button"
@@ -703,30 +756,30 @@ export const TeacherStudentsList = () => {
                         onClick={() => handleOpenEdit(student)}
                         title="Edit Student Information"
                         style={{
-                          padding: '0.4rem 0.6rem',
                           color: '#4f46e5',
                           borderColor: 'rgba(79, 70, 229, 0.3)',
                           background: 'rgba(79, 70, 229, 0.08)',
-                          display: 'flex',
+                          display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
+                          flexShrink: 0,
                         }}
                       >
-                        <Edit2 size={13} />
+                        <Edit2 size={12} />
                       </button>
                     )}
                     <button
                       className="btn btn-secondary btn-sm"
-                      style={{ flex: 1, justifyContent: 'center' }}
-                      onClick={() => setPreviewStudent(student)}
+                      style={{ flex: 1, minWidth: 0, justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                      onClick={() => handleOpenPreview(student)}
                     >
-                      <Eye size={14} /> ID Card
+                      <Eye size={13} /> ID Card
                     </button>
                     {!approved && (
                       <button
                         type="button"
                         className="btn btn-sm btn-success"
-                        style={{ flex: 1, justifyContent: 'center', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+                        style={{ flex: 1, minWidth: 0, justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
                         onClick={() => handleUpdateStatus(student.id, 'approved')}
                         disabled={updatingId === student.id}
                         title="Approve ID Card"
@@ -735,7 +788,7 @@ export const TeacherStudentsList = () => {
                           '...'
                         ) : (
                           <>
-                            <CheckCircle2 size={13} /> Approve
+                            <CheckCircle2 size={12} /> Approve
                           </>
                         )}
                       </button>
@@ -750,15 +803,15 @@ export const TeacherStudentsList = () => {
         <Table
           columns={columns}
           data={paginatedStudents}
-          loading={loading}
+          loading={loading || pageLoading}
           emptyMessage="No students found."
         />
       )}
 
-      {!loading && filtered.length > 0 && (
+      {!loading && totalStudentsCount > 0 && (
         <Pagination
           currentPage={safeCurrentPage}
-          totalItems={filtered.length}
+          totalItems={totalStudentsCount}
           pageSize={PAGE_SIZE}
           onPageChange={handlePageChange}
           itemLabel="students"
@@ -767,9 +820,17 @@ export const TeacherStudentsList = () => {
 
       {/* ID Card Live Preview Modal */}
       <IDCardPreviewModal
-        isOpen={!!previewStudent}
-        onClose={() => setPreviewStudent(null)}
-        student={previewStudent}
+        isOpen={Boolean(activePreviewStudent)}
+        onClose={() => {
+          setPreviewStudentId(null);
+          setPreviewQueueList([]);
+        }}
+        student={activePreviewStudent}
+        studentsList={previewQueue}
+        onSelectStudent={(nextStu) => setPreviewStudentId(nextStu?.id || null)}
+        onApproveStudent={(stu) => handleUpdateStatus(stu.id, 'approved')}
+        onEditStudent={(stu) => handleOpenEdit(stu)}
+        approvingStudentId={updatingId}
       />
 
       {/* Edit Student Modal */}

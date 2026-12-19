@@ -10,6 +10,9 @@ import {
   TEACHER_FIELD_OPTIONS,
   ID_CARD_FONT_OPTIONS,
   detectSvgTemplateFields,
+  loadCustomSystemFonts,
+  saveCustomSystemFonts,
+  ensureCustomFontsLoaded,
 } from '../../utils/svgTemplateParser';
 import {
   ArrowLeft,
@@ -140,7 +143,16 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
   const sampleFolderInputRef = useRef(null);
   const sampleFilesInputRef = useRef(null);
   const previewStageRef = useRef(null);
+  const customFontFileRef = useRef(null);
   const [previewStageWidth, setPreviewStageWidth] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight : 900
+  );
+  const [customFonts, setCustomFonts] = useState(() => loadCustomSystemFonts());
+  const [showAddFontBox, setShowAddFontBox] = useState(false);
+  const [customFontName, setCustomFontName] = useState('');
+  const [localPcFonts, setLocalPcFonts] = useState([]);
+  const [loadingLocalFonts, setLoadingLocalFonts] = useState(false);
   const blobUrlsRef = useRef({ front: null, back: null });
 
   const revokeSideBlobUrl = (side) => {
@@ -804,29 +816,112 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
   );
 
   useEffect(() => {
+    ensureCustomFontsLoaded(customFonts);
+  }, [customFonts]);
+
+  useEffect(() => {
     const el = previewStageRef.current;
-    if (!el) return undefined;
-    const updateWidth = () => {
-      const nextWidth = el.clientWidth || el.getBoundingClientRect().width || 0;
-      setPreviewStageWidth(nextWidth);
+    const updateMetrics = () => {
+      if (el) {
+        const nextWidth = el.clientWidth || el.getBoundingClientRect().width || 0;
+        setPreviewStageWidth(nextWidth);
+      }
+      setViewportHeight(window.innerHeight || 900);
     };
-    updateWidth();
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(updateWidth);
+    updateMetrics();
+    window.addEventListener('resize', updateMetrics);
+    if (el && typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateMetrics);
       observer.observe(el);
-      return () => observer.disconnect();
+      return () => {
+        observer.disconnect();
+        window.removeEventListener('resize', updateMetrics);
+      };
     }
-    window.addEventListener('resize', updateWidth);
-    return () => window.removeEventListener('resize', updateWidth);
+    return () => window.removeEventListener('resize', updateMetrics);
   }, [hasCurrentTemplate, activeSide, loading]);
 
+  const maxCardHeightByScreen = Math.max(250, viewportHeight - 215);
+  const maxWidthByScreenHeight = Math.floor(maxCardHeightByScreen * currentAspectRatio);
   const responsivePreviewWidth =
     previewStageWidth > 0
       ? Math.max(
-          200,
-          Math.min(currentAspectRatio >= 1 ? 540 : 410, Math.floor(previewStageWidth - 8))
+          190,
+          Math.min(
+            currentAspectRatio >= 1 ? 520 : 400,
+            Math.floor(previewStageWidth - 8),
+            maxWidthByScreenHeight
+          )
         )
-      : 340;
+      : Math.min(340, maxWidthByScreenHeight);
+
+  const allFontOptions = [...ID_CARD_FONT_OPTIONS, ...customFonts];
+
+  const addAndApplyCustomFont = (newEntry) => {
+    const nextList = [
+      ...customFonts.filter((f) => f.value !== newEntry.value && f.label !== newEntry.label),
+      newEntry,
+    ];
+    setCustomFonts(nextList);
+    saveCustomSystemFonts(nextList);
+    if (hasCurrentTemplate) {
+      handleUpdateAllFieldsStyle({ fontFamily: newEntry.value });
+    }
+  };
+
+  const handleAddSystemFontName = () => {
+    const cleaned = customFontName.trim().replace(/['"]/g, '');
+    if (!cleaned) return;
+    addAndApplyCustomFont({
+      label: `${cleaned} (System)`,
+      value: `"${cleaned}", sans-serif`,
+      familyName: cleaned,
+    });
+    setCustomFontName('');
+    setShowAddFontBox(false);
+  };
+
+  const handleUploadCustomFontFile = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const baseName = file.name.replace(/\.[^.]+$/, '').replace(/['"]/g, '').trim() || 'CustomSystemFont';
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+      addAndApplyCustomFont({
+        label: `${baseName} (Custom)`,
+        value: `"${baseName}", sans-serif`,
+        familyName: baseName,
+        dataUrl,
+      });
+      setShowAddFontBox(false);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleBrowseLocalPcFonts = async () => {
+    if (typeof window === 'undefined' || typeof window.queryLocalFonts !== 'function') return;
+    try {
+      setLoadingLocalFonts(true);
+      const fonts = await window.queryLocalFonts();
+      const uniqueFamilies = Array.from(
+        new Set(fonts.map((f) => f.family).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b));
+      setLocalPcFonts(uniqueFamilies);
+    } catch {
+      setErrorMsg('Browser denied access to PC local fonts. You can type a font name or upload a .ttf/.otf file.');
+    } finally {
+      setLoadingLocalFonts(false);
+    }
+  };
+
+  const handleRemoveCustomFont = (fontValue) => {
+    const nextList = customFonts.filter((f) => f.value !== fontValue);
+    setCustomFonts(nextList);
+    saveCustomSystemFonts(nextList);
+  };
 
   const handleGoBack = () => {
     if (isTeacherMode) {
@@ -1370,7 +1465,7 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                       {st.full_name || st.first_name} (
                       {isTeacherMode
                         ? `${st.designation || 'Teacher'}${st.employee_id ? ` • ${st.employee_id}` : ''}`
-                        : `${st.class_name || 'Student'}${st.roll_number ? ` • #${st.roll_number}` : ''}`}
+                        : `${st.class_name || 'Student'}${st.roll_number ? ` • Roll - ${st.roll_number}` : ''}`}
                       )
                     </option>
                   ))}
@@ -1383,7 +1478,7 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
           {hasCurrentTemplate ? (
             <div
               ref={previewStageRef}
-              style={{ width: '100%', padding: '0.35rem 0', display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}
+              style={{ width: '100%', padding: '0.15rem 0', display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}
             >
               <TemplateCardRenderer
                 side={activeSide}
@@ -1486,22 +1581,170 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                 border: '1px solid var(--border-color)',
               }}
             >
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', flex: '1 1 170px' }}>
-                <span>Card Font:</span>
-                <select
-                  value={currentCardFont}
-                  onChange={(e) => handleUpdateAllFieldsStyle({ fontFamily: e.target.value })}
-                  disabled={!hasCurrentTemplate}
-                  title="Change font style for the entire ID card"
-                  style={{ flex: 1, minWidth: '110px', padding: '0.22rem 0.42rem', fontSize: '0.73rem' }}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flex: '1 1 200px', minWidth: 0 }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-secondary)', flex: 1, minWidth: 0 }}>
+                  <span style={{ whiteSpace: 'nowrap' }}>Card Font:</span>
+                  <select
+                    value={currentCardFont}
+                    onChange={(e) => {
+                      if (e.target.value === '__add_system_font__') {
+                        setShowAddFontBox(true);
+                        return;
+                      }
+                      handleUpdateAllFieldsStyle({ fontFamily: e.target.value });
+                    }}
+                    disabled={!hasCurrentTemplate}
+                    title="Change font style for the entire ID card"
+                    style={{ flex: 1, minWidth: '105px', padding: '0.22rem 0.42rem', fontSize: '0.73rem' }}
+                  >
+                    {allFontOptions.map((font) => (
+                      <option key={font.value} value={font.value} style={{ fontFamily: font.value }}>
+                        {font.label}
+                      </option>
+                    ))}
+                    <option value="__add_system_font__">+ Add System Font...</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${showAddFontBox ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => setShowAddFontBox((v) => !v)}
+                  title="Add a system font by name or upload .ttf/.otf/.woff2 file"
+                  style={{ fontSize: '0.67rem', padding: '0.2rem 0.45rem', flexShrink: 0, whiteSpace: 'nowrap' }}
                 >
-                  {ID_CARD_FONT_OPTIONS.map((font) => (
-                    <option key={font.value} value={font.value} style={{ fontFamily: font.value }}>
-                      {font.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <Plus size={11} /> System Font
+                </button>
+              </div>
+
+              {showAddFontBox && (
+                <div
+                  style={{
+                    width: '100%',
+                    padding: '0.45rem 0.5rem',
+                    borderRadius: '8px',
+                    background: 'var(--bg-card-subtle)',
+                    border: '1px solid var(--border-color)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.38rem',
+                  }}
+                >
+                  <input
+                    ref={customFontFileRef}
+                    type="file"
+                    accept=".ttf,.otf,.woff,.woff2"
+                    style={{ display: 'none' }}
+                    onChange={handleUploadCustomFontFile}
+                  />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
+                    <input
+                      type="text"
+                      placeholder="System font name (e.g. Calibri, Verdana)"
+                      value={customFontName}
+                      onChange={(e) => setCustomFontName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddSystemFontName();
+                        }
+                      }}
+                      style={{ flex: '1 1 150px', minWidth: 0, padding: '0.22rem 0.45rem', fontSize: '0.72rem' }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={handleAddSystemFontName}
+                      disabled={!customFontName.trim()}
+                      style={{ fontSize: '0.69rem', padding: '0.22rem 0.55rem' }}
+                    >
+                      Add
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => customFontFileRef.current?.click()}
+                      title="Upload font file (.ttf, .otf, .woff, .woff2) from your computer"
+                      style={{ fontSize: '0.69rem', padding: '0.22rem 0.5rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                    >
+                      <Upload size={11} /> Font File
+                    </button>
+                    {typeof window !== 'undefined' && typeof window.queryLocalFonts === 'function' && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={handleBrowseLocalPcFonts}
+                        disabled={loadingLocalFonts}
+                        style={{ fontSize: '0.69rem', padding: '0.22rem 0.5rem' }}
+                      >
+                        {loadingLocalFonts ? 'Loading...' : 'PC Fonts'}
+                      </button>
+                    )}
+                  </div>
+
+                  {localPcFonts.length > 0 && (
+                    <select
+                      defaultValue=""
+                      onChange={(e) => {
+                        const fam = e.target.value;
+                        if (!fam) return;
+                        addAndApplyCustomFont({
+                          label: `${fam} (PC)`,
+                          value: `"${fam}", sans-serif`,
+                          familyName: fam,
+                        });
+                        setShowAddFontBox(false);
+                      }}
+                      style={{ width: '100%', padding: '0.22rem 0.42rem', fontSize: '0.72rem' }}
+                    >
+                      <option value="">-- Select installed PC font ({localPcFonts.length}) --</option>
+                      {localPcFonts.map((fam) => (
+                        <option key={fam} value={fam}>
+                          {fam}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {customFonts.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.28rem', alignItems: 'center' }}>
+                      <span style={{ fontSize: '0.64rem', color: 'var(--text-muted)' }}>Saved:</span>
+                      {customFonts.map((cf) => (
+                        <span
+                          key={cf.value}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.25rem',
+                            fontSize: '0.65rem',
+                            padding: '1px 6px',
+                            borderRadius: '999px',
+                            background: 'var(--bg-glass)',
+                            border: '1px solid var(--border-color)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => hasCurrentTemplate && handleUpdateAllFieldsStyle({ fontFamily: cf.value })}
+                            style={{ fontSize: '0.65rem', color: 'inherit', padding: 0, cursor: 'pointer' }}
+                            title={`Apply ${cf.label}`}
+                          >
+                            {cf.label}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveCustomFont(cf.value)}
+                            style={{ fontSize: '0.65rem', color: '#e11d48', padding: 0, cursor: 'pointer', fontWeight: 700 }}
+                            title={`Remove ${cf.label}`}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {currentFields.length > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
@@ -1717,14 +1960,21 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
                   </label>
                   <select
                     value={selectedField.fontFamily || currentCardFont}
-                    onChange={(e) => handleUpdateField(selectedField.id, { fontFamily: e.target.value })}
+                    onChange={(e) => {
+                      if (e.target.value === '__add_system_font__') {
+                        setShowAddFontBox(true);
+                        return;
+                      }
+                      handleUpdateField(selectedField.id, { fontFamily: e.target.value });
+                    }}
                     style={{ flex: '1 1 130px', padding: '0.24rem 0.45rem', fontSize: '0.74rem' }}
                   >
-                    {ID_CARD_FONT_OPTIONS.map((font) => (
+                    {allFontOptions.map((font) => (
                       <option key={`fld-${font.value}`} value={font.value} style={{ fontFamily: font.value }}>
                         {font.label}
                       </option>
                     ))}
+                    <option value="__add_system_font__">+ Add System Font...</option>
                   </select>
                 </div>
 
