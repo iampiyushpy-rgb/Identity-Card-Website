@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { StatsCard } from '../../components/StatsCard';
 import { Table } from '../../components/Table';
 import { IDCardPreviewModal } from '../../components/IDCardPreviewModal';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import {
   GraduationCap,
   Layers,
@@ -131,6 +132,7 @@ export const SchoolDashboard = () => {
           </h1>
           
         </div>
+        <NavbarProfileBadge />
       </div>
 
       {/* Stats Cards */}
@@ -155,7 +157,11 @@ export const SchoolDashboard = () => {
           value={approvedCards}
           icon={CheckCircle}
           color="#10b981"
-          trend="Approved student cards (Click to view)"
+          trend={
+            printedOrDeliveredCards > 0
+              ? `${printedOrDeliveredCards} already printed`
+              : 'Approved student cards (Click to view)'
+          }
           onClick={() => navigate('/school/students?status=approved')}
         />
         <StatsCard

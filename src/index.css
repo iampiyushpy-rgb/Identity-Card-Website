@@ -4856,6 +4856,10 @@ textarea:focus {
   color: #10b981;
 }
 
+.class-stat-mini.printed {
+  color: #6C5CE7;
+}
+
 .class-stat-mini.pending {
   color: #f59e0b;
 }
@@ -7036,5 +7040,469 @@ html.theme-transitioning svg:not(.daynight-toggle *) {
 @media (max-width: 480px) {
   .admin-billing-mini-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   NAVBAR PROFILE BADGE & POPOVER (Visible Across All Login Portals)
+   ========================================================================== */
+.navbar-profile-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.navbar-profile-trigger {
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  min-width: 0;
+  max-width: 245px;
+}
+
+.navbar-profile-trigger .navbar-user-details {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.navbar-profile-trigger .navbar-user-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 145px;
+}
+
+.navbar-profile-trigger .navbar-user-role-row {
+  display: flex;
+  align-items: center;
+}
+
+.navbar-profile-trigger .navbar-role-pill {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 145px;
+}
+
+.navbar-profile-chevron {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.navbar-profile-chevron.rotated {
+  transform: rotate(180deg);
+}
+
+.navbar-profile-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(300px, calc(100vw - 2rem));
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 20px 44px -12px rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  padding: 0.85rem;
+  z-index: 220;
+  animation: fadeInScale 0.16s ease-out;
+}
+
+[data-theme="light"] .navbar-profile-popover {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.16);
+}
+
+.navbar-profile-popover-header {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.navbar-profile-popover-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #4f46e5, #06b6d4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 800;
+  font-size: 1rem;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28);
+}
+
+.navbar-profile-popover-name {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.navbar-profile-popover-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-top: 0.18rem;
+}
+
+.navbar-profile-popover-username {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.navbar-profile-popover-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.65rem;
+}
+
+.navbar-profile-popover-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: 0.76rem;
+}
+
+.navbar-profile-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.navbar-profile-row-value {
+  color: var(--text-primary);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.navbar-profile-popover-footer {
+  margin-top: 0.7rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.navbar-profile-manage-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.46rem 0.75rem;
+  border-radius: 9px;
+  border: 1px solid rgba(79, 70, 229, 0.35);
+  background: rgba(79, 70, 229, 0.12);
+  color: #818cf8;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+[data-theme="light"] .navbar-profile-manage-btn {
+  background: rgba(79, 70, 229, 0.08);
+  color: #4f46e5;
+}
+
+.navbar-profile-manage-btn:hover {
+  background: rgba(79, 70, 229, 0.2);
+  border-color: rgba(79, 70, 229, 0.55);
+}
+
+@media (max-width: 768px) {
+  .page-header > .navbar-profile-slot {
+    width: auto !important;
+    align-self: flex-end;
+  }
+
+  .navbar-profile-trigger .navbar-user-name,
+  .navbar-profile-trigger .navbar-role-pill {
+    max-width: 110px;
+  }
+}
+
+/* ==========================================================================
+   ADMIN DASHBOARD PRINT REPORT (Today / Yesterday / Week / Month)
+   ========================================================================== */
+.admin-print-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border-radius: 10px;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+}
+
+.admin-print-tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.28rem 0.6rem;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.admin-print-tab-btn.active {
+  background: linear-gradient(135deg, #6c5ce7, #4f46e5);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.28);
+}
+
+.admin-print-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.admin-print-kpi-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 0.58rem 0.7rem;
+  border-radius: 11px;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-subtle);
+  border-top: 2px solid var(--kpi-accent, #6c5ce7);
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  min-width: 0;
+}
+
+.admin-print-kpi-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--kpi-accent, #6c5ce7);
+}
+
+.admin-print-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 0.3rem;
+}
+
+.admin-print-kpi-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.admin-print-kpi-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--kpi-accent, #6c5ce7);
+  flex-shrink: 0;
+}
+
+.admin-print-kpi-val {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--text-primary);
+  margin-top: 0.2rem;
+}
+
+.admin-print-kpi-sub {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-top: 0.18rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.admin-print-kpi-date {
+  font-size: 0.64rem;
+  color: var(--text-muted);
+  margin-top: 0.1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.admin-print-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.admin-print-breakdown-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.admin-print-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34rem;
+}
+
+.admin-print-bar-row {
+  display: grid;
+  grid-template-columns: 98px minmax(0, 1fr) 76px;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.28rem 0.45rem;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.admin-print-bar-row.is-highlight {
+  background: rgba(0, 191, 166, 0.08);
+  border: 1px solid rgba(0, 191, 166, 0.22);
+}
+
+.admin-print-bar-label {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  min-width: 0;
+}
+
+.admin-print-bar-label strong {
+  font-size: 0.74rem;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-print-bar-label span {
+  font-size: 0.65rem;
+  color: var(--text-muted);
+}
+
+.admin-print-bar-track {
+  display: flex;
+  align-items: center;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--border-subtle);
+  gap: 1px;
+}
+
+.admin-print-bar-fill-stu {
+  height: 100%;
+  background: #00BFA6;
+  min-width: 4px;
+  transition: width 0.3s ease;
+}
+
+.admin-print-bar-fill-tch {
+  height: 100%;
+  background: #6C5CE7;
+  min-width: 4px;
+  transition: width 0.3s ease;
+}
+
+.admin-print-bar-nums {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.15;
+}
+
+.admin-print-bar-nums strong {
+  font-size: 0.78rem;
+  color: var(--text-primary);
+}
+
+.admin-print-bar-nums span {
+  font-size: 0.64rem;
+  color: var(--text-muted);
+}
+
+.admin-print-schools-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.admin-print-school-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.42rem 0.6rem;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-glass);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s ease;
+}
+
+.admin-print-school-row:hover {
+  border-color: var(--primary, #6c5ce7);
+}
+
+.admin-print-school-name {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.admin-print-school-metrics {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+@media (max-width: 680px) {
+  .admin-print-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-print-bar-row {
+    grid-template-columns: 82px minmax(0, 1fr) 66px;
   }
 }

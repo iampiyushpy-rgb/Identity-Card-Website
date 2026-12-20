@@ -505,7 +505,7 @@ export const IDCardPreviewModal = ({
   const isTeacher = targetType === 'teacher';
   const isBatch = items.length > 1;
   const schoolId = items[0]?.school || school?.id || user?.school_id || user?.school;
-  const canManageTemplate = role === 'admin' || role === 'school';
+  const canManageTemplate = role === 'admin' || (role === 'school' && isTeacher);
 
   useEffect(() => {
     if (!userEditedPageSetup) return;
@@ -697,12 +697,21 @@ export const IDCardPreviewModal = ({
     }
     if (role === 'admin' && schoolId) {
       navigate(`/admin/schools/${schoolId}/template${personQuery}`);
-    } else if (role === 'school') {
-      navigate(`/school/template${personQuery}`);
     }
   };
 
   const handlePrint = () => {
+    if ((role === 'admin' || role === 'school') && items.length > 0) {
+      const idsToLog = items.map((item) => item?.id).filter(Boolean);
+      if (idsToLog.length > 0) {
+        idcardApi
+          .logPrint({
+            card_type: isTeacher ? 'teacher' : 'student',
+            ids: idsToLog,
+          })
+          .catch(() => {});
+      }
+    }
     window.print();
   };
 

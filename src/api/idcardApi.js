@@ -7,6 +7,7 @@ export const idcardApi = {
   createTemplate: (formData) => axiosInstance.post('/idcards/templates/', formData),
   updateTemplate: (id, formData) => axiosInstance.patch(`/idcards/templates/${id}/`, formData),
   deleteTemplate: (id) => axiosInstance.delete(`/idcards/templates/${id}/`),
+  logPrint: (payload) => axiosInstance.post('/idcards/log-print/', payload),
 };
 
 /**

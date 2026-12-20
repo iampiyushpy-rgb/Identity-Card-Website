@@ -7,6 +7,7 @@ import { Modal } from '../../components/Modal';
 import { IDCardPreviewModal } from '../../components/IDCardPreviewModal';
 import { PhotoCaptureInput } from '../../components/PhotoCaptureInput';
 import { Pagination, scrollToListTop } from '../../components/Pagination';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 
 const ALL_CLASSES_ID = '__all__';
 const UNASSIGNED_CLASS_ID = '__unassigned__';
@@ -540,6 +541,7 @@ export const Students = () => {
               <List size={15} /> Table View
             </button>
           </div>
+          <NavbarProfileBadge />
         </div>
       </div>
 
@@ -641,19 +643,19 @@ export const Students = () => {
             <button
               type="button"
               onClick={() => {
-                const next = selectedStatus === 'all_approved' ? '' : 'all_approved';
+                const next = selectedStatus === 'approved' ? '' : 'approved';
                 setSelectedStatus(next);
                 setSearchParams(next ? { status: next } : {});
               }}
               className="badge badge-printed"
-              title="Click to filter all Approved students"
+              title="Click to filter Approved students (ready for print)"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.3rem',
                 cursor: 'pointer',
-                boxShadow: selectedStatus === 'all_approved' ? '0 0 0 2px #00BFA6' : 'none',
-                fontWeight: selectedStatus === 'all_approved' ? 800 : 600,
+                boxShadow: selectedStatus === 'approved' ? '0 0 0 2px #00BFA6' : 'none',
+                fontWeight: selectedStatus === 'approved' ? 800 : 600,
               }}
             >
               <CheckCircle2 size={12} /> {totalApprovedCount} Approved
@@ -732,6 +734,10 @@ export const Students = () => {
                   <span className="stat-num">{totalApprovedCount}</span>
                   <span className="stat-label">Approved</span>
                 </div>
+                <div className="class-stat-mini printed">
+                  <span className="stat-num">{totalPrintedCount}</span>
+                  <span className="stat-label">Printed</span>
+                </div>
                 <div className="class-stat-mini pending">
                   <span className="stat-num">{totalPendingCount}</span>
                   <span className="stat-label">Pending</span>
@@ -766,11 +772,15 @@ export const Students = () => {
                   </div>
                   <div className="class-card-status-row">
                     <div className="class-stat-mini approved">
-                      <span className="stat-num">{cs.approved}</span>
+                      <span className="stat-num">{cs.approved || 0}</span>
                       <span className="stat-label">Approved</span>
                     </div>
+                    <div className="class-stat-mini printed">
+                      <span className="stat-num">{cs.printed || 0}</span>
+                      <span className="stat-label">Printed</span>
+                    </div>
                     <div className="class-stat-mini pending">
-                      <span className="stat-num">{cs.pending}</span>
+                      <span className="stat-num">{cs.pending || 0}</span>
                       <span className="stat-label">Pending</span>
                     </div>
                   </div>
@@ -863,11 +873,9 @@ export const Students = () => {
           <option value="">All Card Statuses</option>
           <option value="pending">Pending</option>
           <option value="approved">Approved</option>
+          <option value="printed">Printed</option>
           <option value="delivered">Delivered</option>
           <option value="completed">Completed</option>
-          {selectedStatus === 'all_approved' && (
-            <option value="all_approved">All Approved ({totalApprovedCount})</option>
-          )}
           {selectedStatus === 'all_printed' && (
             <option value="all_printed">All Printed ({totalPrintedCount})</option>
           )}

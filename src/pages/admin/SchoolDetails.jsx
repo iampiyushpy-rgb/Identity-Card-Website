@@ -4,6 +4,7 @@ import { adminApi } from '../../api/adminApi';
 import { StatsCard } from '../../components/StatsCard';
 import { Modal } from '../../components/Modal';
 import { ResetSchoolPasswordModal } from '../../components/ResetSchoolPasswordModal';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import {
   Building2,
   ArrowLeft,
@@ -399,6 +400,7 @@ export const SchoolDetails = () => {
             <button className="btn btn-secondary btn-sm" onClick={() => navigate('/admin/schools')}>
               <ArrowLeft size={16} /> Back to Schools Directory
             </button>
+            <NavbarProfileBadge />
           </div>
         </div>
         <div className="glass-card" style={{ padding: '1.75rem', opacity: 0.72 }}>
@@ -420,6 +422,7 @@ export const SchoolDetails = () => {
           <button className="btn btn-secondary btn-sm" onClick={() => navigate('/admin/schools')}>
             <ArrowLeft size={16} /> Back to Schools Directory
           </button>
+          <NavbarProfileBadge />
         </div>
 
         <div className="page-header">
@@ -1222,7 +1225,6 @@ export const SchoolDetails = () => {
                 }}
               >
                 <div style={{ fontWeight: '700', fontSize: '0.86rem' }}>Regular Payment</div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Standard card bill payment</div>
               </button>
 
               <button

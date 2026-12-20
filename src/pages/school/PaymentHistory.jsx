@@ -3,6 +3,7 @@ import { schoolApi } from '../../api/schoolApi';
 import { useAuth } from '../../context/AuthContext';
 import { Table } from '../../components/Table';
 import { StatsCard } from '../../components/StatsCard';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import { CreditCard, Receipt, LayoutGrid, List, Wallet, CheckCircle2, Clock } from 'lucide-react';
 
 export const SchoolPaymentHistory = () => {
@@ -121,6 +122,7 @@ export const SchoolPaymentHistory = () => {
               <List size={15} /> Table View
             </button>
           </div>
+          <NavbarProfileBadge />
         </div>
       </div>
 

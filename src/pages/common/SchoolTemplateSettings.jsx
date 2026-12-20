@@ -5,6 +5,7 @@ import { adminApi } from '../../api/adminApi';
 import { schoolApi } from '../../api/schoolApi';
 import { idcardApi, pickSchoolTemplate, pickSampleTemplates } from '../../api/idcardApi';
 import { TemplateCardRenderer } from '../../components/TemplateCardRenderer';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import {
   STUDENT_FIELD_OPTIONS,
   TEACHER_FIELD_OPTIONS,
@@ -961,6 +962,7 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
               </p>
             </div>
           </div>
+          <NavbarProfileBadge />
         </div>
         <div className="glass-card" style={{ padding: '2rem', opacity: 0.72 }}>
           <div style={{ width: '45%', height: '20px', borderRadius: '6px', background: 'var(--bg-card-subtle)', marginBottom: '0.85rem' }} />
@@ -992,16 +994,19 @@ export const SchoolTemplateSettings = ({ targetType: propTargetType = null }) =>
           </h1>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          onClick={handleSaveTemplate}
-          disabled={saving || detecting}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}
-        >
-          {saving ? <RefreshCw size={15} className="spin-icon" /> : <Save size={15} />}
-          <span>{saving ? 'Saving...' : 'Save & Apply Template'}</span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', flexShrink: 0 }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={handleSaveTemplate}
+            disabled={saving || detecting}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}
+          >
+            {saving ? <RefreshCw size={15} className="spin-icon" /> : <Save size={15} />}
+            <span>{saving ? 'Saving...' : 'Save & Apply Template'}</span>
+          </button>
+          <NavbarProfileBadge />
+        </div>
       </div>
 
       {errorMsg && (

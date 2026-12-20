@@ -5,6 +5,7 @@ import { Modal } from '../../components/Modal';
 import { IDCardPreviewModal } from '../../components/IDCardPreviewModal';
 import { PhotoCaptureInput } from '../../components/PhotoCaptureInput';
 import { Pagination, scrollToListTop } from '../../components/Pagination';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import {
   Users,
   Eye,
@@ -566,6 +567,7 @@ export const TeacherStudentsList = () => {
           <button className="btn btn-primary" onClick={() => navigate('/teacher/add-student')}>
             <Plus size={16} /> Enroll New Student
           </button>
+          <NavbarProfileBadge />
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { adminApi } from '../../api/adminApi';
 import { useAuth } from '../../context/AuthContext';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import {
   ShieldCheck,
   KeyRound,
@@ -282,8 +283,8 @@ export const MyProfileSecurity = () => {
           <h1 className="page-title">
             <ShieldCheck size={28} color="#4f46e5" /> My Profile & Security
           </h1>
-          
         </div>
+        <NavbarProfileBadge />
       </div>
 
       <div className="details-grid">

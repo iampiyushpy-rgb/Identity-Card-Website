@@ -3,6 +3,7 @@ import { adminApi } from '../../api/adminApi';
 import { Table } from '../../components/Table';
 import { Modal } from '../../components/Modal';
 import { DeleteSchoolModal } from '../../components/DeleteSchoolModal';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import {
   Building2,
   Plus,
@@ -314,6 +315,7 @@ export const SchoolsList = () => {
           <button className="btn btn-primary" onClick={() => openAddModal()}>
             <Plus size={16} /> Register New School
           </button>
+          <NavbarProfileBadge />
         </div>
       </div>
 

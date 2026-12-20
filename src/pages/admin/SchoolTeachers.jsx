@@ -3,8 +3,9 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { adminApi } from '../../api/adminApi';
 import { Modal } from '../../components/Modal';
 import { IDCardPreviewModal } from '../../components/IDCardPreviewModal';
-import { PhotoCaptureInput } from '../../components/PhotoCaptureInput';
+import { TeacherFormModal, EMPTY_TEACHER_FORM, buildTeacherFormData } from '../../components/TeacherFormModal';
 import { Pagination, scrollToListTop } from '../../components/Pagination';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import {
   ArrowLeft,
   Building2,
@@ -38,22 +39,7 @@ const isSelectableForBulk = (teacher) => {
   return st === 'approved' || st === 'printed';
 };
 
-const emptyTeacherForm = {
-  first_name: '',
-  last_name: '',
-  employee_id: '',
-  designation: 'Teacher',
-  qualification: '',
-  phone: '',
-  email: '',
-  blood_group: '',
-  dob: '',
-  father_name: '',
-  address: '',
-  username: '',
-  password: '',
-  is_active: true,
-};
+const emptyTeacherForm = EMPTY_TEACHER_FORM;
 
 const normalizeTeacherHeader = (h) =>
   String(h || '')
@@ -322,13 +308,26 @@ export const SchoolTeachers = () => {
     scrollToListTop(listTopRef.current);
   };
 
+  const applyLocalStatusChange = (targetIds, newStatus) => {
+    const idSet = new Set(targetIds);
+    setTeachers((prev) =>
+      prev.map((t) => (idSet.has(t.id) ? { ...t, id_card_status: newStatus } : t))
+    );
+    setSelectedTeacherIds((prev) => prev.filter((tid) => !idSet.has(tid)));
+    setSelectedTeachersMap((prev) => {
+      const next = { ...prev };
+      targetIds.forEach((tid) => {
+        delete next[tid];
+      });
+      return next;
+    });
+  };
+
   const handleUpdateStatus = async (teacherId, newStatus) => {
     setStatusUpdating(teacherId);
     try {
       await adminApi.updateTeacherCardStatus(teacherId, newStatus);
-      setTeachers((prev) =>
-        prev.map((t) => (t.id === teacherId ? { ...t, id_card_status: newStatus } : t))
-      );
+      applyLocalStatusChange([teacherId], newStatus);
       await fetchTeacherSummary();
       await fetchTeachersPage(currentPage);
     } catch (err) {
@@ -346,12 +345,7 @@ export const SchoolTeachers = () => {
         teacher_ids: targetIds,
         status: newStatus,
       });
-      setTeachers((prev) =>
-        prev.map((t) =>
-          targetIds.includes(t.id) ? { ...t, id_card_status: newStatus } : t
-        )
-      );
-      setSelectedTeacherIds((prev) => prev.filter((tid) => !targetIds.includes(tid)));
+      applyLocalStatusChange(targetIds, newStatus);
       await fetchTeacherSummary();
       await fetchTeachersPage(currentPage);
     } catch (err) {
@@ -374,15 +368,14 @@ export const SchoolTeachers = () => {
             status: 'printed',
           });
         }
+        applyLocalStatusChange(idsToMark, 'printed');
         await fetchTeacherSummary();
         await fetchTeachersPage(currentPage);
       } catch (err) {
         console.error('Failed to mark teacher card printed status:', err);
         fetchSchoolAndTeachers();
+        return;
       }
-    }
-    if ((itemsToPrint || []).length > 1) {
-      setSelectedTeacherIds((prev) => prev.filter((tid) => !idsToMark.includes(tid)));
     }
     setPrintQueue(null);
   };
@@ -432,34 +425,12 @@ export const SchoolTeachers = () => {
 
     setFormSubmitting(true);
     try {
-      const fd = new FormData();
-      if (!editingTeacher) {
-        fd.append('school', String(id));
-      }
-      fd.append('first_name', teacherForm.first_name.trim());
-      fd.append('last_name', (teacherForm.last_name || '').trim());
-      fd.append('employee_id', (teacherForm.employee_id || '').trim());
-      fd.append('designation', (teacherForm.designation || 'Teacher').trim() || 'Teacher');
-      fd.append('qualification', (teacherForm.qualification || '').trim());
-      fd.append('phone', (teacherForm.phone || '').trim());
-      fd.append('email', (teacherForm.email || '').trim());
-      fd.append('blood_group', (teacherForm.blood_group || '').trim().toUpperCase());
-      fd.append('dob', teacherForm.dob || '');
-      fd.append('father_name', (teacherForm.father_name || '').trim());
-      fd.append('address', (teacherForm.address || '').trim());
-      fd.append('is_active', teacherForm.is_active ? 'true' : 'false');
-
-      if (teacherForm.username.trim()) {
-        fd.append('username', teacherForm.username.trim());
-      }
-      if (teacherForm.password.trim()) {
-        fd.append('password', teacherForm.password.trim());
-      }
-      if (photoFile) {
-        fd.append('photo', photoFile);
-      } else if (photoRemoved && editingTeacher) {
-        fd.append('clear_photo', 'true');
-      }
+      const fd = buildTeacherFormData(teacherForm, {
+        schoolId: id,
+        editingTeacher,
+        photoFile,
+        photoRemoved,
+      });
 
       if (editingTeacher) {
         await adminApi.updateTeacher(editingTeacher.id, fd);
@@ -630,6 +601,7 @@ export const SchoolTeachers = () => {
             >
               <Building2 size={15} /> Schools Directory
             </button>
+            <NavbarProfileBadge />
           </div>
           <div className="page-header" style={{ alignItems: 'flex-start' }}>
             <div>
@@ -668,6 +640,7 @@ export const SchoolTeachers = () => {
           >
             <Building2 size={15} /> Schools Directory
           </button>
+          <NavbarProfileBadge />
         </div>
 
         {/* Page Header */}
@@ -850,16 +823,16 @@ export const SchoolTeachers = () => {
             </span>
             <button
               type="button"
-              onClick={() => setSelectedStatus((prev) => (prev === 'all_approved' ? '' : 'all_approved'))}
+              onClick={() => setSelectedStatus((prev) => (prev === 'approved' ? '' : 'approved'))}
               className="badge badge-printed"
-              title="Click to filter all Approved teachers"
+              title="Click to filter Approved teachers (ready for print)"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.3rem',
                 cursor: 'pointer',
-                boxShadow: selectedStatus === 'all_approved' ? '0 0 0 2px #00BFA6' : 'none',
-                fontWeight: selectedStatus === 'all_approved' ? 800 : 600,
+                boxShadow: selectedStatus === 'approved' ? '0 0 0 2px #00BFA6' : 'none',
+                fontWeight: selectedStatus === 'approved' ? 800 : 600,
               }}
             >
               <CheckCircle2 size={12} /> {totalApproved} Approved
@@ -920,11 +893,15 @@ export const SchoolTeachers = () => {
                   </div>
                   <div className="class-card-status-row">
                     <div className="class-stat-mini approved">
-                      <span className="stat-num">{ds.approved}</span>
+                      <span className="stat-num">{ds.approved || 0}</span>
                       <span className="stat-label">Approved</span>
                     </div>
+                    <div className="class-stat-mini printed">
+                      <span className="stat-num">{ds.printed || 0}</span>
+                      <span className="stat-label">Printed</span>
+                    </div>
                     <div className="class-stat-mini pending">
-                      <span className="stat-num">{ds.pending}</span>
+                      <span className="stat-num">{ds.pending || 0}</span>
                       <span className="stat-label">Pending</span>
                     </div>
                   </div>
@@ -987,9 +964,6 @@ export const SchoolTeachers = () => {
             <option value="approved">Approved</option>
             <option value="printed">Printed</option>
             <option value="delivered">Delivered</option>
-            {selectedStatus === 'all_approved' && (
-              <option value="all_approved">All Approved ({totalApproved})</option>
-            )}
             {selectedStatus === 'all_printed' && (
               <option value="all_printed">All Printed ({totalPrinted})</option>
             )}
@@ -1600,200 +1574,28 @@ export const SchoolTeachers = () => {
       />
 
       {/* Add / Edit Teacher Modal */}
-      <Modal
+      <TeacherFormModal
         isOpen={isFormModalOpen}
         onClose={() => setIsFormModalOpen(false)}
-        title={editingTeacher ? `Edit Teacher: ${editingTeacher.full_name || editingTeacher.username}` : 'Add Faculty Teacher'}
-        maxWidth="700px"
-      >
-        <form onSubmit={handleSaveTeacher}>
-          {formError && (
-            <div style={{ marginBottom: '1rem', padding: '0.75rem', borderRadius: 'var(--radius-md)', background: 'rgba(239, 68, 68, 0.14)', color: '#f87171', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <AlertCircle size={16} />
-              <span>{formError}</span>
-            </div>
-          )}
-
-          <div style={{ marginBottom: '1rem' }}>
-            <PhotoCaptureInput
-              photoPreview={photoPreviewUrl}
-              onPhotoSelected={(file, dataUrl) => {
-                setPhotoFile(file);
-                setPhotoPreviewUrl(dataUrl);
-                setPhotoRemoved(false);
-              }}
-              onPhotoRemoved={() => {
-                setPhotoFile(null);
-                setPhotoPreviewUrl('');
-                setPhotoRemoved(true);
-              }}
-            />
-          </div>
-
-          <div className="form-grid-2">
-            <div className="form-group">
-              <label className="form-label">First Name *</label>
-              <input
-                type="text"
-                className="form-control"
-                value={teacherForm.first_name}
-                onChange={(e) => setTeacherForm({ ...teacherForm, first_name: e.target.value })}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Last Name</label>
-              <input
-                type="text"
-                className="form-control"
-                value={teacherForm.last_name}
-                onChange={(e) => setTeacherForm({ ...teacherForm, last_name: e.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Employee ID</label>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Auto-generated if blank (e.g. TCH-001)"
-                value={teacherForm.employee_id}
-                onChange={(e) => setTeacherForm({ ...teacherForm, employee_id: e.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Designation</label>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Teacher / PGT / HOD"
-                value={teacherForm.designation}
-                onChange={(e) => setTeacherForm({ ...teacherForm, designation: e.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Qualification</label>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="M.Sc, B.Ed"
-                value={teacherForm.qualification}
-                onChange={(e) => setTeacherForm({ ...teacherForm, qualification: e.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Phone / Mobile</label>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="+91 9876543210"
-                value={teacherForm.phone}
-                onChange={(e) => setTeacherForm({ ...teacherForm, phone: e.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Blood Group</label>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="O+, A+, B+"
-                value={teacherForm.blood_group}
-                onChange={(e) => setTeacherForm({ ...teacherForm, blood_group: e.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Date of Birth</label>
-              <input
-                type="date"
-                className="form-control"
-                value={teacherForm.dob || ''}
-                onChange={(e) => setTeacherForm({ ...teacherForm, dob: e.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Father / Guardian Name</label>
-              <input
-                type="text"
-                className="form-control"
-                value={teacherForm.father_name}
-                onChange={(e) => setTeacherForm({ ...teacherForm, father_name: e.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Email</label>
-              <input
-                type="email"
-                className="form-control"
-                value={teacherForm.email}
-                onChange={(e) => setTeacherForm({ ...teacherForm, email: e.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Login Username</label>
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Auto-generated if blank"
-                value={teacherForm.username}
-                onChange={(e) => setTeacherForm({ ...teacherForm, username: e.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">{editingTeacher ? 'New Password (optional)' : 'Login Password'}</label>
-              <input
-                type="text"
-                className="form-control"
-                placeholder={editingTeacher ? 'Leave blank to keep existing' : 'Default: teacher123'}
-                value={teacherForm.password}
-                onChange={(e) => setTeacherForm({ ...teacherForm, password: e.target.value })}
-              />
-            </div>
-            <div className="form-group form-grid-full">
-              <label className="form-label">Address</label>
-              <input
-                type="text"
-                className="form-control"
-                value={teacherForm.address}
-                onChange={(e) => setTeacherForm({ ...teacherForm, address: e.target.value })}
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Account Status</label>
-              <select
-                className="form-control"
-                value={teacherForm.is_active ? 'true' : 'false'}
-                onChange={(e) => setTeacherForm({ ...teacherForm, is_active: e.target.value === 'true' })}
-              >
-                <option value="true">Active (Can log in)</option>
-                <option value="false">Inactive (Login disabled)</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="modal-footer" style={{ background: 'transparent', justifyContent: 'space-between' }}>
-            <div>
-              {editingTeacher && (
-                <button
-                  type="button"
-                  className="btn btn-danger btn-sm"
-                  disabled={formSubmitting}
-                  onClick={() => handleDeleteTeacher(editingTeacher)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-                >
-                  <Trash2 size={14} /> Delete Teacher
-                </button>
-              )}
-            </div>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button type="button" className="btn btn-secondary" onClick={() => setIsFormModalOpen(false)}>
-                Cancel
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={formSubmitting}>
-                {formSubmitting ? 'Saving...' : editingTeacher ? 'Update Teacher' : 'Save Teacher'}
-              </button>
-            </div>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleSaveTeacher}
+        teacherForm={teacherForm}
+        setTeacherForm={setTeacherForm}
+        editingTeacher={editingTeacher}
+        onDelete={handleDeleteTeacher}
+        photoPreviewUrl={photoPreviewUrl}
+        onPhotoSelected={(file, dataUrl) => {
+          setPhotoFile(file);
+          setPhotoPreviewUrl(dataUrl);
+          setPhotoRemoved(false);
+        }}
+        onPhotoRemoved={() => {
+          setPhotoFile(null);
+          setPhotoPreviewUrl('');
+          setPhotoRemoved(true);
+        }}
+        formError={formError}
+        formSubmitting={formSubmitting}
+      />
 
       {/* Bulk Excel Teacher Import Modal */}
       <Modal

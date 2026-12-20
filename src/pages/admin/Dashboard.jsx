@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { adminApi } from '../../api/adminApi';
 import { StatsCard } from '../../components/StatsCard';
 import { Table } from '../../components/Table';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import {
   Building2,
   CreditCard,
@@ -22,6 +23,8 @@ import {
   Clock,
   Wallet,
   ShieldCheck,
+  BarChart3,
+  CalendarDays,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
@@ -49,13 +52,15 @@ const DEFAULT_TEACHER_COUNTS = {
   delivered: 0,
 };
 
-const PIPELINE_STAGES = [
-  { key: 'pending', label: 'Pending', color: '#f59e0b' },
-  { key: 'approved', label: 'Approved', color: '#00BFA6' },
-  { key: 'printed', label: 'Printed', color: '#6C5CE7' },
-  { key: 'delivered', label: 'Delivered', color: '#06b6d4' },
-  { key: 'completed', label: 'Completed', color: '#10b981' },
-];
+const DEFAULT_PRINT_REPORT = {
+  today: { total: 0, students: 0, teachers: 0, label: 'Today' },
+  yesterday: { total: 0, students: 0, teachers: 0, label: 'Yesterday' },
+  week: { total: 0, students: 0, teachers: 0, label: 'Last 7 Days' },
+  month: { total: 0, students: 0, teachers: 0, label: 'This Month' },
+  daily_breakdown: [],
+  monthly_breakdown: [],
+  school_breakdown: [],
+};
 
 const SOUND_PREF_KEY = 'techravisha_admin_notif_sound';
 const ACK_MAP_KEY = 'techravisha_admin_approved_notif_ack';
@@ -144,10 +149,12 @@ export const AdminDashboard = () => {
     pending_payments_count: 0,
     student_status_counts: DEFAULT_STUDENT_COUNTS,
     teacher_status_counts: DEFAULT_TEACHER_COUNTS,
+    print_report: DEFAULT_PRINT_REPORT,
     approved_schools: [],
   });
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState('card'); // 'card' or 'table'
+  const [reportTab, setReportTab] = useState('daily'); // 'daily' | 'monthly' | 'schools'
   const [soundEnabled, setSoundEnabled] = useState(() => {
     try {
       const saved = localStorage.getItem(SOUND_PREF_KEY);
@@ -351,70 +358,18 @@ export const AdminDashboard = () => {
 
   const stuCounts = stats.student_status_counts || DEFAULT_STUDENT_COUNTS;
   const tchCounts = stats.teacher_status_counts || DEFAULT_TEACHER_COUNTS;
-  const totalReadyToPrint = (stuCounts.approved || 0) + (tchCounts.approved || 0);
-  const totalAwaitingDelivery = (stuCounts.printed || 0) + (tchCounts.printed || 0);
+  const printReport = stats.print_report || DEFAULT_PRINT_REPORT;
+  const dailyBreakdown = printReport.daily_breakdown || [];
+  const monthlyBreakdown = printReport.monthly_breakdown || [];
+  const schoolBreakdown = printReport.school_breakdown || [];
+  const maxDailyTotal = Math.max(1, ...dailyBreakdown.map((d) => d.total || 0));
+  const maxMonthlyTotal = Math.max(1, ...monthlyBreakdown.map((m) => m.total || 0));
   const totalCardsIssued =
     (stuCounts.printed || 0) +
     (stuCounts.delivered || 0) +
     (stuCounts.completed || 0) +
     (tchCounts.printed || 0) +
     (tchCounts.delivered || 0);
-
-  const renderPipelineRow = (label, icon, total, countsObj, stages) => {
-    const safeTotal = Math.max(total, 1);
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', fontWeight: '700', color: 'var(--text-primary)' }}>
-            {icon}
-            <span>{label}</span>
-          </span>
-          <span style={{ fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-secondary)' }}>
-            {total.toLocaleString('en-IN')} Total
-          </span>
-        </div>
-        <div className="admin-pipeline-track" title={`${label} status distribution`}>
-          {stages.map((stage) => {
-            const count = countsObj[stage.key] || 0;
-            if (!count || !total) return null;
-            const pct = (count / safeTotal) * 100;
-            return (
-              <div
-                key={stage.key}
-                style={{
-                  width: `${pct}%`,
-                  background: stage.color,
-                  minWidth: '4px',
-                  transition: 'width 0.35s ease',
-                }}
-                title={`${stage.label}: ${count}`}
-              />
-            );
-          })}
-        </div>
-        <div className="admin-pipeline-pills">
-          {stages.map((stage) => {
-            const count = countsObj[stage.key] || 0;
-            return (
-              <span key={stage.key} className="admin-stage-pill">
-                <span
-                  style={{
-                    width: '7px',
-                    height: '7px',
-                    borderRadius: '50%',
-                    background: stage.color,
-                    flexShrink: 0,
-                  }}
-                />
-                <span style={{ color: 'var(--text-secondary)', fontWeight: '500' }}>{stage.label}:</span>
-                <strong>{count.toLocaleString('en-IN')}</strong>
-              </span>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
 
   return (
     <div>
@@ -434,6 +389,7 @@ export const AdminDashboard = () => {
           <button className="btn btn-primary btn-sm" onClick={() => navigate('/admin/schools?add=true')}>
             <Plus size={15} /> Register School
           </button>
+          <NavbarProfileBadge />
         </div>
       </div>
 
@@ -603,44 +559,218 @@ export const AdminDashboard = () => {
         )}
       </div>
 
-      {/* Platform ID Card Pipeline + Billing & Operations Snapshot */}
+      {/* ID Card Print Report + Billing & Operations Snapshot */}
       <div className="admin-ops-grid">
-        {/* Left: ID Card Production Pipeline */}
-        <div className="glass-card" style={{ padding: '0.9rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+        {/* Left: Daily / Weekly / Monthly ID Card Print Report */}
+        <div className="glass-card" style={{ padding: '0.9rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Printer size={17} color="var(--primary, #6C5CE7)" />
-              <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: 'var(--text-primary)' }}>
-                ID Card Production Pipeline
-              </h3>
+              <BarChart3 size={17} color="var(--primary, #6C5CE7)" />
+              <div>
+                <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+                  ID Card Print Report
+                </h3>
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                  Daily, weekly &amp; monthly card print volume
+                </div>
+              </div>
             </div>
-            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-              <span className="badge badge-approved" style={{ fontSize: '0.7rem' }}>
-                {totalReadyToPrint} Ready to Print
-              </span>
-              <span className="badge badge-printed" style={{ fontSize: '0.7rem' }}>
-                {totalAwaitingDelivery} Awaiting Delivery
-              </span>
+
+            <div className="admin-print-tabs" role="tablist" aria-label="Print report breakdown view">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={reportTab === 'daily'}
+                className={`admin-print-tab-btn ${reportTab === 'daily' ? 'active' : ''}`}
+                onClick={() => setReportTab('daily')}
+              >
+                Daily (7D)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={reportTab === 'monthly'}
+                className={`admin-print-tab-btn ${reportTab === 'monthly' ? 'active' : ''}`}
+                onClick={() => setReportTab('monthly')}
+              >
+                Month Wise
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={reportTab === 'schools'}
+                className={`admin-print-tab-btn ${reportTab === 'schools' ? 'active' : ''}`}
+                onClick={() => setReportTab('schools')}
+              >
+                Schools
+              </button>
             </div>
           </div>
 
-          {renderPipelineRow(
-            'Students ID Cards',
-            <GraduationCap size={15} color="#00BFA6" />,
-            stats.total_students,
-            stuCounts,
-            PIPELINE_STAGES
+          {/* 4 Summary Tiles: Today, Yesterday, Week, Month */}
+          <div className="admin-print-kpis">
+            {[
+              { key: 'today', title: 'Today', data: printReport.today, accent: '#00BFA6', tab: 'daily' },
+              { key: 'yesterday', title: 'Yesterday', data: printReport.yesterday, accent: '#06b6d4', tab: 'daily' },
+              { key: 'week', title: 'Last 7 Days', data: printReport.week, accent: '#6C5CE7', tab: 'daily' },
+              { key: 'month', title: 'This Month', data: printReport.month, accent: '#f59e0b', tab: 'monthly' },
+            ].map((item) => {
+              const info = item.data || { total: 0, students: 0, teachers: 0, label: '' };
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  className="admin-print-kpi-card"
+                  onClick={() => setReportTab(item.tab)}
+                  style={{ '--kpi-accent': item.accent }}
+                >
+                  <div className="admin-print-kpi-top">
+                    <span className="admin-print-kpi-title">{item.title}</span>
+                    <span className="admin-print-kpi-dot" />
+                  </div>
+                  <div className="admin-print-kpi-val">
+                    {(info.total || 0).toLocaleString('en-IN')}
+                  </div>
+                  <div className="admin-print-kpi-sub">
+                    Stu: {info.students || 0} • Tch: {info.teachers || 0}
+                  </div>
+                  <div className="admin-print-kpi-date">{info.label}</div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Detailed Breakdown List */}
+          {reportTab === 'daily' && (
+            <div className="admin-print-breakdown">
+              <div className="admin-print-breakdown-head">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <CalendarDays size={13} color="var(--primary, #6C5CE7)" />
+                  Last 7 Days Print Activity
+                </span>
+                <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                  <span style={{ color: '#00BFA6', fontWeight: 700 }}>■</span> Students{' '}
+                  <span style={{ color: '#6C5CE7', fontWeight: 700, marginLeft: '0.35rem' }}>■</span> Teachers
+                </span>
+              </div>
+              <div className="admin-print-bars">
+                {dailyBreakdown.map((day) => {
+                  const stuPct = ((day.students || 0) / maxDailyTotal) * 100;
+                  const tchPct = ((day.teachers || 0) / maxDailyTotal) * 100;
+                  return (
+                    <div key={day.date} className={`admin-print-bar-row ${day.is_today ? 'is-highlight' : ''}`}>
+                      <div className="admin-print-bar-label">
+                        <strong>{day.day_label}</strong>
+                        <span>{day.label}</span>
+                      </div>
+                      <div className="admin-print-bar-track" title={`Students: ${day.students}, Teachers: ${day.teachers}`}>
+                        {day.students > 0 && (
+                          <div className="admin-print-bar-fill-stu" style={{ width: `${stuPct}%` }} />
+                        )}
+                        {day.teachers > 0 && (
+                          <div className="admin-print-bar-fill-tch" style={{ width: `${tchPct}%` }} />
+                        )}
+                      </div>
+                      <div className="admin-print-bar-nums">
+                        <strong>{(day.total || 0).toLocaleString('en-IN')}</strong>
+                        <span>
+                          {day.students || 0}S / {day.teachers || 0}T
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
 
-          <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '0.75rem' }}>
-            {renderPipelineRow(
-              'Teachers ID Cards',
-              <Users size={15} color="#06b6d4" />,
-              stats.total_teachers,
-              tchCounts,
-              PIPELINE_STAGES.filter((s) => s.key !== 'completed')
-            )}
-          </div>
+          {reportTab === 'monthly' && (
+            <div className="admin-print-breakdown">
+              <div className="admin-print-breakdown-head">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <CalendarDays size={13} color="#f59e0b" />
+                  Monthly Print Volume (Last 6 Months)
+                </span>
+                <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                  <span style={{ color: '#00BFA6', fontWeight: 700 }}>■</span> Students{' '}
+                  <span style={{ color: '#6C5CE7', fontWeight: 700, marginLeft: '0.35rem' }}>■</span> Teachers
+                </span>
+              </div>
+              <div className="admin-print-bars">
+                {monthlyBreakdown.map((m) => {
+                  const stuPct = ((m.students || 0) / maxMonthlyTotal) * 100;
+                  const tchPct = ((m.teachers || 0) / maxMonthlyTotal) * 100;
+                  return (
+                    <div key={m.month} className={`admin-print-bar-row ${m.is_current ? 'is-highlight' : ''}`}>
+                      <div className="admin-print-bar-label">
+                        <strong>{m.label}</strong>
+                        <span>{m.is_current ? 'Current' : 'Month'}</span>
+                      </div>
+                      <div className="admin-print-bar-track" title={`Students: ${m.students}, Teachers: ${m.teachers}`}>
+                        {m.students > 0 && (
+                          <div className="admin-print-bar-fill-stu" style={{ width: `${stuPct}%` }} />
+                        )}
+                        {m.teachers > 0 && (
+                          <div className="admin-print-bar-fill-tch" style={{ width: `${tchPct}%` }} />
+                        )}
+                      </div>
+                      <div className="admin-print-bar-nums">
+                        <strong>{(m.total || 0).toLocaleString('en-IN')}</strong>
+                        <span>
+                          {m.students || 0}S / {m.teachers || 0}T
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {reportTab === 'schools' && (
+            <div className="admin-print-breakdown">
+              <div className="admin-print-breakdown-head">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Printer size={13} color="#00BFA6" />
+                  School Wise Print Summary
+                </span>
+                <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                  Today / 7D / Month
+                </span>
+              </div>
+              {schoolBreakdown.length === 0 ? (
+                <div style={{ padding: '1rem 0.5rem', textAlign: 'center', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  No school print activity recorded yet.
+                </div>
+              ) : (
+                <div className="admin-print-schools-list">
+                  {schoolBreakdown.map((sch) => (
+                    <button
+                      key={sch.id}
+                      type="button"
+                      className="admin-print-school-row"
+                      onClick={() => navigate(`/admin/schools/${sch.id}`)}
+                    >
+                      <span className="admin-print-school-name" title={sch.name}>
+                        {sch.name}
+                      </span>
+                      <span className="admin-print-school-metrics">
+                        <span className="badge badge-approved" style={{ fontSize: '0.66rem', padding: '0.1rem 0.4rem' }}>
+                          Today: {sch.today}
+                        </span>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                          7D: {sch.week}
+                        </span>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--text-primary)', fontWeight: 700 }}>
+                          Mo: {sch.month}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right: Billing & Operations Snapshot */}

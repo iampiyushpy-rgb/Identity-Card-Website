@@ -3,6 +3,7 @@ import { adminApi } from '../../api/adminApi';
 import { Table } from '../../components/Table';
 import { Modal } from '../../components/Modal';
 import { StatsCard } from '../../components/StatsCard';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import {
   CreditCard,
   Plus,
@@ -377,6 +378,7 @@ export const PaymentHistory = () => {
         <button className="btn btn-primary" onClick={handleOpenRecordModal}>
           <Plus size={16} /> Record Payment
         </button>
+        {!selectedSchool && <NavbarProfileBadge />}
       </div>
     </div>
   );
@@ -397,6 +399,7 @@ export const PaymentHistory = () => {
             >
               <ArrowLeft size={15} /> Back to Schools
             </button>
+            <NavbarProfileBadge />
           </div>
           {headerBarContent}
         </div>

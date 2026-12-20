@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { schoolApi } from '../../api/schoolApi';
 import { Table } from '../../components/Table';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import { RefreshCw, ArrowRight, CheckCircle2, Plus, Sparkles } from 'lucide-react';
 
 export const SessionChange = () => {
@@ -255,6 +256,7 @@ export const SessionChange = () => {
           </h1>
 
         </div>
+        <NavbarProfileBadge />
       </div>
 
       {errorMessage && (

@@ -17,7 +17,6 @@ export const SchoolRoutes = () => {
       <Route path="session-change" element={<SessionChange />} />
       <Route path="teachers" element={<TeacherProfiles />} />
       <Route path="payments" element={<SchoolPaymentHistory />} />
-      <Route path="template" element={<SchoolTemplateSettings key="student" targetType="student" />} />
       <Route path="teacher-template" element={<SchoolTemplateSettings key="teacher" targetType="teacher" />} />
       <Route path="*" element={<Navigate to="/school/dashboard" replace />} />
     </Routes>

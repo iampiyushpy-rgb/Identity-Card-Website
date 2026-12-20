@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { schoolApi } from '../../api/schoolApi';
 import { Table } from '../../components/Table';
 import { Modal } from '../../components/Modal';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import {
   Layers,
   Plus,
@@ -373,6 +374,7 @@ export const ClassSection = () => {
           <button className="btn btn-primary" onClick={() => setIsSectionModalOpen(true)}>
             <Plus size={16} /> Add Section
           </button>
+          <NavbarProfileBadge />
         </div>
       </div>
 

@@ -7,6 +7,7 @@ import { BulkPhotoImportModal } from '../../components/BulkPhotoImportModal';
 import { Modal } from '../../components/Modal';
 import { PhotoCaptureInput } from '../../components/PhotoCaptureInput';
 import { Pagination, scrollToListTop } from '../../components/Pagination';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 
 const ALL_CLASSES_ID = '__all__';
 const UNASSIGNED_CLASS_ID = '__unassigned__';
@@ -467,14 +468,27 @@ export const SchoolStudents = () => {
     }
   };
 
+  const applyLocalStatusChange = (targetIds, newStatus) => {
+    const idSet = new Set(targetIds);
+    setStudents((prev) =>
+      prev.map((s) => (idSet.has(s.id) ? { ...s, id_card_status: newStatus } : s))
+    );
+    setSelectedStudentIds((prev) => prev.filter((sid) => !idSet.has(sid)));
+    setSelectedStudentsMap((prev) => {
+      const next = { ...prev };
+      targetIds.forEach((sid) => {
+        delete next[sid];
+      });
+      return next;
+    });
+  };
+
   // Quick Card Status Update (Single or Bulk)
   const handleUpdateStatus = async (studentId, newStatus) => {
     setStatusUpdating(studentId);
     try {
       await adminApi.updateStudentCardStatus(studentId, newStatus);
-      setStudents((prev) =>
-        prev.map((s) => (s.id === studentId ? { ...s, id_card_status: newStatus } : s))
-      );
+      applyLocalStatusChange([studentId], newStatus);
       await fetchStudentSummary();
       await fetchStudentsPage(currentPage);
     } catch (err) {
@@ -495,12 +509,7 @@ export const SchoolStudents = () => {
         student_ids: targetIds,
         status: newStatus,
       });
-      setStudents((prev) =>
-        prev.map((s) =>
-          targetIds.includes(s.id) ? { ...s, id_card_status: newStatus } : s
-        )
-      );
-      setSelectedStudentIds((prev) => prev.filter((sid) => !targetIds.includes(sid)));
+      applyLocalStatusChange(targetIds, newStatus);
       await fetchStudentSummary();
       await fetchStudentsPage(currentPage);
     } catch (err) {
@@ -524,15 +533,14 @@ export const SchoolStudents = () => {
             status: 'printed',
           });
         }
+        applyLocalStatusChange(idsToMark, 'printed');
         await fetchStudentSummary();
         await fetchStudentsPage(currentPage);
       } catch (err) {
         console.error('Failed to mark printed status:', err);
         fetchSchoolAndStudents();
+        return;
       }
-    }
-    if ((itemsToPrint || []).length > 1) {
-      setSelectedStudentIds((prev) => prev.filter((sid) => !idsToMark.includes(sid)));
     }
     setPrintQueue(null);
   };
@@ -556,6 +564,7 @@ export const SchoolStudents = () => {
             >
               <Building2 size={15} /> Schools Directory
             </button>
+            <NavbarProfileBadge />
           </div>
           <div className="page-header" style={{ alignItems: 'flex-start' }}>
             <div>
@@ -595,6 +604,7 @@ export const SchoolStudents = () => {
           >
             <Building2 size={15} /> Schools Directory
           </button>
+          <NavbarProfileBadge />
         </div>
 
         {/* Page Header */}
@@ -756,16 +766,16 @@ export const SchoolStudents = () => {
             </span>
             <button
               type="button"
-              onClick={() => setSelectedStatus((prev) => (prev === 'all_approved' ? '' : 'all_approved'))}
+              onClick={() => setSelectedStatus((prev) => (prev === 'approved' ? '' : 'approved'))}
               className="badge badge-printed"
-              title="Click to filter all Approved students"
+              title="Click to filter Approved students (ready for print)"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.3rem',
                 cursor: 'pointer',
-                boxShadow: selectedStatus === 'all_approved' ? '0 0 0 2px #00BFA6' : 'none',
-                fontWeight: selectedStatus === 'all_approved' ? 800 : 600,
+                boxShadow: selectedStatus === 'approved' ? '0 0 0 2px #00BFA6' : 'none',
+                fontWeight: selectedStatus === 'approved' ? 800 : 600,
               }}
             >
               <CheckCircle2 size={12} /> {totalApproved} Approved
@@ -838,6 +848,10 @@ export const SchoolStudents = () => {
                   <span className="stat-num">{totalApproved}</span>
                   <span className="stat-label">Approved</span>
                 </div>
+                <div className="class-stat-mini printed">
+                  <span className="stat-num">{totalPrinted}</span>
+                  <span className="stat-label">Printed</span>
+                </div>
                 <div className="class-stat-mini pending">
                   <span className="stat-num">{totalPending}</span>
                   <span className="stat-label">Pending</span>
@@ -873,11 +887,15 @@ export const SchoolStudents = () => {
                   </div>
                   <div className="class-card-status-row">
                     <div className="class-stat-mini approved">
-                      <span className="stat-num">{cs.approved}</span>
+                      <span className="stat-num">{cs.approved || 0}</span>
                       <span className="stat-label">Approved</span>
                     </div>
+                    <div className="class-stat-mini printed">
+                      <span className="stat-num">{cs.printed || 0}</span>
+                      <span className="stat-label">Printed</span>
+                    </div>
                     <div className="class-stat-mini pending">
-                      <span className="stat-num">{cs.pending}</span>
+                      <span className="stat-num">{cs.pending || 0}</span>
                       <span className="stat-label">Pending</span>
                     </div>
                   </div>
@@ -975,9 +993,6 @@ export const SchoolStudents = () => {
             <option value="approved">Approved</option>
             <option value="printed">Printed</option>
             <option value="delivered">Delivered</option>
-            {selectedStatus === 'all_approved' && (
-              <option value="all_approved">All Approved ({totalApproved})</option>
-            )}
             {selectedStatus === 'all_printed' && (
               <option value="all_printed">All Printed ({totalPrinted})</option>
             )}

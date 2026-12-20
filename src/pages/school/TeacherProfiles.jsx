@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { schoolApi } from '../../api/schoolApi';
 import { Table } from '../../components/Table';
 import { Modal } from '../../components/Modal';
+import { TeacherFormModal, EMPTY_TEACHER_FORM, buildTeacherFormData } from '../../components/TeacherFormModal';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import {
   UserCheck,
   Plus,
@@ -34,15 +36,9 @@ export const TeacherProfiles = () => {
 
   // Add Teacher Modal
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [formData, setFormData] = useState({
-    first_name: '',
-    last_name: '',
-    email: '',
-    designation: 'Faculty Teacher',
-    qualification: '',
-    phone: '',
-    password: '',
-  });
+  const [formData, setFormData] = useState(EMPTY_TEACHER_FORM);
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -88,34 +84,40 @@ export const TeacherProfiles = () => {
     }
   };
 
+  const openAddModal = () => {
+    setFormData(EMPTY_TEACHER_FORM);
+    setPhotoFile(null);
+    setPhotoPreviewUrl('');
+    setFormError('');
+    setIsAddModalOpen(true);
+  };
+
   const handleCreateTeacher = async (e) => {
     e.preventDefault();
     setFormError('');
+    if (!formData.first_name.trim()) {
+      setFormError('First name is required.');
+      return;
+    }
     setSubmitting(true);
     try {
-      const payload = {
-        ...formData,
-        password: formData.password.trim() || 'teacher123',
-      };
-      await schoolApi.createTeacher(payload);
+      const fd = buildTeacherFormData(formData, { photoFile });
+      await schoolApi.createTeacher(fd);
       setIsAddModalOpen(false);
-      setFormData({
-        first_name: '',
-        last_name: '',
-        email: '',
-        designation: 'Faculty Teacher',
-        qualification: '',
-        phone: '',
-        password: '',
-      });
+      setFormData(EMPTY_TEACHER_FORM);
+      setPhotoFile(null);
+      setPhotoPreviewUrl('');
       fetchTeachers();
     } catch (err) {
       const errData = err.response?.data || {};
       const msg =
+        errData.username?.[0] ||
         errData.first_name?.[0] ||
+        errData.employee_id?.[0] ||
         errData.email?.[0] ||
         errData.password?.[0] ||
         errData.phone?.[0] ||
+        errData.photo?.[0] ||
         errData.detail ||
         errData.error ||
         (typeof errData === 'object' ? Object.values(errData).flat().join(' ') : '') ||
@@ -393,9 +395,10 @@ export const TeacherProfiles = () => {
             </button>
           </div>
 
-          <button className="btn btn-primary" onClick={() => setIsAddModalOpen(true)}>
+          <button className="btn btn-primary" onClick={openAddModal}>
             <Plus size={16} /> Add New Teacher
           </button>
+          <NavbarProfileBadge />
         </div>
       </div>
 
@@ -576,137 +579,25 @@ export const TeacherProfiles = () => {
         />
       )}
 
-      {/* Add Teacher Modal */}
-      <Modal
+      {/* Add Teacher Modal (Same Full Form as Admin Login) */}
+      <TeacherFormModal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        title="Add Faculty Teacher"
-        maxWidth="560px"
-      >
-        {formError && (
-          <div
-            style={{
-              background: 'rgba(244, 63, 94, 0.12)',
-              border: '1px solid rgba(244, 63, 94, 0.3)',
-              color: '#fb7185',
-              padding: '0.75rem 1rem',
-              borderRadius: 'var(--radius-md)',
-              fontSize: '0.85rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.6rem',
-              marginBottom: '1rem',
-            }}
-          >
-            <AlertCircle size={16} />
-            <span>{formError}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleCreateTeacher}>
-          <div className="form-card-section" style={{ marginBottom: '1rem' }}>
-            <div className="form-card-header">
-              <div className="form-card-header-left">
-                <User size={16} />
-                <h4 className="form-card-title">Personal Information</h4>
-              </div>
-            </div>
-            <div className="form-grid-2">
-              <div className="form-group">
-                <label className="form-label">First Name *</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. Sarah"
-                  value={formData.first_name}
-                  onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Last Name</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. Jenkins"
-                  value={formData.last_name}
-                  onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
-                />
-              </div>
-              <div className="form-group form-grid-full">
-                <label className="form-label">Email Address</label>
-                <input
-                  type="email"
-                  className="form-control"
-                  placeholder="e.g. sarah@school.edu"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="form-card-section" style={{ marginBottom: '1rem' }}>
-            <div className="form-card-header">
-              <div className="form-card-header-left">
-                <Briefcase size={16} />
-                <h4 className="form-card-title">Role &amp; Credentials</h4>
-              </div>
-            </div>
-            <div className="form-grid-2">
-              <div className="form-group">
-                <label className="form-label">Designation</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. Senior Faculty"
-                  value={formData.designation}
-                  onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Qualification / Subject</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="e.g. M.Sc Mathematics"
-                  value={formData.qualification}
-                  onChange={(e) => setFormData({ ...formData, qualification: e.target.value })}
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Contact Phone</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="+91 98765 43210"
-                  value={formData.phone}
-                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Initial Password</label>
-                <input
-                  type="password"
-                  className="form-control"
-                  placeholder="Default: teacher123"
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="modal-footer" style={{ background: 'transparent' }}>
-            <button type="button" className="btn btn-secondary" onClick={() => setIsAddModalOpen(false)}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Creating...' : 'Create Teacher'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={handleCreateTeacher}
+        teacherForm={formData}
+        setTeacherForm={setFormData}
+        photoPreviewUrl={photoPreviewUrl}
+        onPhotoSelected={(file, dataUrl) => {
+          setPhotoFile(file);
+          setPhotoPreviewUrl(dataUrl);
+        }}
+        onPhotoRemoved={() => {
+          setPhotoFile(null);
+          setPhotoPreviewUrl('');
+        }}
+        formError={formError}
+        formSubmitting={submitting}
+      />
 
       {/* Edit Teacher Modal */}
       <Modal

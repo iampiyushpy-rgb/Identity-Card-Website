@@ -4,7 +4,10 @@ const withFullList = (params = {}) => (params?.page ? params : { no_page: 'true'
 
 export const adminApi = {
   // Statistics
-  getStats: () => axiosInstance.get('/schools/stats/'),
+  getStats: () =>
+    axiosInstance.get('/schools/stats/', {
+      params: { tz_offset: -new Date().getTimezoneOffset() },
+    }),
 
   // Schools CRUD
   getSchools: (params = {}) => axiosInstance.get('/schools/', { params: withFullList(params) }),

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { teacherApi } from '../../api/teacherApi';
 import { UserPlus, ArrowLeft, CheckCircle2, AlertCircle, GraduationCap, User, Phone, IdCard } from 'lucide-react';
 import { PhotoCaptureInput } from '../../components/PhotoCaptureInput';
+import { NavbarProfileBadge } from '../../components/NavbarProfileBadge';
 import { useNavigate } from 'react-router-dom';
 
 export const AddStudent = () => {
@@ -129,6 +130,7 @@ export const AddStudent = () => {
           <button className="btn btn-secondary btn-sm" onClick={() => navigate('/teacher/students')}>
             <ArrowLeft size={16} /> Back to Students
           </button>
+          <NavbarProfileBadge />
         </div>
 
         <div className="page-header">
